@@ -1,0 +1,13 @@
+# Headless Guitar Builder
+
+**[Open the builder](https://giorgoschr.github.io/headless-guitar-builder/)**
+
+![The builder](preview.jpg)
+
+A 3D custom guitar builder: spin and zoom the guitar, change every option, save front and back images and share a build by link.
+
+- Run it locally: `python3 -m http.server`, then open http://localhost:8000
+- Check it: `node test.mjs`
+- Add or change options: `js/data.js`
+
+Unofficial and not affiliated with any brand named in the options. [Credits](CREDITS.md)
