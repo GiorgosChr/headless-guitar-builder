@@ -7,6 +7,7 @@
 //   onzoom = level => {}                the level changed, whoever changed it
 //   setCamera({ az, el, dist, target }) jump: degrees (az 90 = treble side, 180 = back), mm
 //   capture({ view | az, el, width, height, background, ortho, samples })   canvas with a finished still; background: css colour or null for transparent
+//   photo(progress => {})               ray-trace the current view until something moves (progress null = over); photoBlob() saves it, endPhoto() leaves it
 //   setBackground('light' | 'dark')     backdrop behind the guitar
 //   invalidate()                        something changed: draw again (stops by itself once the picture has settled)
 //   render()                            draw a finished frame now (blocking; tests)
@@ -18,18 +19,18 @@ import * as THREE from 'three';
 import { setBakeRenderer } from './bake.js';
 
 const RAD = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
-const EXPOSURE = 1.78, AMBIENT = .45, ROOM = 1600;   // ROOM: distance of the softboxes from the guitar, mm
+const EXPOSURE = 1.78, AMBIENT = .45, TRACED = 1.78; export const ROOM = 1600;   // ROOM: distance of the softboxes from the guitar, mm
 
 // ---- Lighting ----
 // Softboxes: az/el in degrees seen from the guitar (the camera is at az 0), w/h in mm, L radiance (1 = lit white paper), key: share of the direct, shadow-casting light.
-const BOXES = [
+export const BOXES = [
   { az: -48, el: 34, w: 1000, h: 1300, L: 6, key: 1.7 },
   { az: 64, el: 6, w: 420, h: 1900, L: 3.6, key: .35 },
   { az: -112, el: 8, w: 260, h: 1900, L: 6 },
   { az: 128, el: 12, w: 300, h: 1900, L: 6 },
   { az: 0, el: 86, w: 1800, h: 700, L: 3 },
 ];
-const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
+export const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
 function studioEnvironment(renderer) {
   const s = new THREE.Scene(), glsl = (fragmentShader, uniforms = {}, side = THREE.DoubleSide) => new THREE.ShaderMaterial({ side, uniforms, vertexShader: 'varying vec2 vUv; varying vec3 vDir; void main(){ vUv = uv; vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vUv; varying vec3 vDir;' + fragmentShader });
   // room: pale floor, dark ceiling, a dim wide glow behind the camera so gloss black still shows its surface
@@ -41,6 +42,8 @@ function studioEnvironment(renderer) {
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, 0, 10, 9000, { size: 512 }).texture; s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); return t;
 }
 
+const CURVE = `float x = min( c.r, min( c.g, c.b ) ); c -= x < .024 ? x - 20.8333 * x * x : .012; float p = max( c.r, max( c.g, c.b ) );
+	if ( p > .84 ) { float n = 1. - .0256 / ( p - .68 ); c = mix( c * n / p, vec3( n ), 1. - 1. / ( .15 * ( p - n ) + 1. ) ); }`;
 // ---- Shading model (global tweaks to three's chunks) ----
 // The softboxes light the guitar twice: as an image in the environment map (reflections) and as shadow-casting lights (diffuse).
 function patchChunks(centre) {
@@ -56,8 +59,7 @@ function patchChunks(centre) {
   swap('lights_physical_pars_fragment', 'clearcoatSpecularDirect += ccIrradiance * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );', '');
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', '');
   // tone map every sample before it is averaged, so bright metal edges stay smooth. Curve of Khronos PBR Neutral (keeps base colours, only compresses highlights), started later so that white paint stays white
-  C.tonemapping_fragment = `{ vec3 c = gl_FragColor.rgb * ${EXPOSURE.toFixed(4)}; float x = min( c.r, min( c.g, c.b ) ); c -= x < .024 ? x - 20.8333 * x * x : .012; float p = max( c.r, max( c.g, c.b ) );
-	if ( p > .84 ) { float n = 1. - .0256 / ( p - .68 ); c = mix( c * n / p, vec3( n ), 1. - 1. / ( .15 * ( p - n ) + 1. ) ); } gl_FragColor.rgb = c; }`;
+C.tonemapping_fragment = `{ vec3 c = gl_FragColor.rgb * ${EXPOSURE.toFixed(4)}; ${CURVE} gl_FragColor.rgb = c; }`;
 }
 const ao = { map: { value: null }, centre: { value: 0 } };
 // Ambient occlusion only dims ambient light and reflections. The depth test keeps it from leaking across edges.
@@ -116,9 +118,11 @@ void main(){
 const BLUR_GLSL = `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tDiffuse, 0) - 1; vec2 c = texelFetch(tDiffuse, p, 0).rg; float s = 0., w = 0.;
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 t = texelFetch(tDiffuse, clamp(p + ivec2(i, j), ivec2(0), m), 0).rg; float k = exp(-abs(t.g - c.g) * 1.2); s += t.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0., 1.); }`;
 // To the screen: optional backdrop, sRGB, and a little noise so the dark gradients don't band. Output is premultiplied, or straight alpha for stills.
-const OUT_GLSL = `uniform sampler2D tDiffuse; uniform vec4 inner, outer; uniform vec2 size; uniform float straight; varying vec2 vUv;
+const OUT_GLSL = `uniform sampler2D tDiffuse; uniform vec4 inner, outer; uniform vec2 size; uniform float straight, exposure; varying vec2 vUv;
 vec3 encode(vec3 l){ return mix(l * 12.92, 1.055 * pow(max(l, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, l)); }
-void main(){ vec4 c = texture2D(tDiffuse, vUv); c.a = clamp(c.a, 0., 1.); vec3 l = c.a > 0. ? encode(clamp(c.rgb / c.a, 0., 1.)) : vec3(0.);
+void main(){ vec4 c = texture2D(tDiffuse, vUv); c.a = clamp(c.a, 0., 1.); vec3 l = c.a > 0. ? c.rgb / c.a : vec3(0.);
+  if (exposure > 0.) { vec3 c = l * exposure; ${CURVE} l = c; }     // only traced pictures arrive without it
+  l = encode(clamp(l, 0., 1.));
   vec4 b = mix(inner, outer, smoothstep(.1, 1.05, length((vUv - vec2(.5, .54)) * vec2(size.x / size.y, 1.) * 1.35)));
   float a = c.a + b.a * (1. - c.a), n = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
   vec3 p = l * c.a + b.rgb * b.a * (1. - c.a) + n * a; gl_FragColor = vec4(straight > .5 && a > 0. ? p / a : p, a); }`;
@@ -143,7 +147,7 @@ export async function createViewer(canvas) {
 
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Scene().add(quad), flatCam = new THREE.Camera(); quad.frustumCulled = false;
   const pass = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader, uniforms: { tDiffuse: { value: null }, ...uniforms }, ...extra });
-  const geo = geoMaterial(), aoPass = pass(AO_GLSL, { tDepth: { value: null }, tNormal: { value: null }, invProj: { value: new THREE.Matrix4() }, proj: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, centre: ao.centre, seed: { value: 0 }, slices: { value: 2 }, steps: { value: 6 } }), blurPass = pass(BLUR_GLSL), outPass = pass(OUT_GLSL, { inner: { value: new THREE.Vector4() }, outer: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, straight: { value: 0 } });
+  const geo = geoMaterial(), aoPass = pass(AO_GLSL, { tDepth: { value: null }, tNormal: { value: null }, invProj: { value: new THREE.Matrix4() }, proj: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, centre: ao.centre, seed: { value: 0 }, slices: { value: 2 }, steps: { value: 6 } }), blurPass = pass(BLUR_GLSL), outPass = pass(OUT_GLSL, { inner: { value: new THREE.Vector4() }, outer: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, straight: { value: 0 }, exposure: { value: 0 } });
   const mixPass = pass('uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }', {}, { blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor });
   const draw = (m, src, target) => { quad.material = m; if (src) m.uniforms.tDiffuse.value = src.texture; renderer.setRenderTarget(target); renderer.render(flat, flatCam); };
   const targets = (w, h, msaa = 4) => {
@@ -165,7 +169,7 @@ export async function createViewer(canvas) {
     renderer.setClearAlpha(0); mixPass.blendAlpha = 1 / (i + 1); renderer.autoClear = false; draw(mixPass, t.colour, t.sum); renderer.autoClear = true; cam.clearViewOffset();
   }
   let stats = {};
-  const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
+  const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0, exposure = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.exposure.value = exposure; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
   const prepare = () => scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } });
 
   // ---- Camera. `goal` is where it should be; `now` follows like a weight on a spring: that alone gives inertia, smooth zoom and animated views. ----
@@ -208,7 +212,8 @@ export async function createViewer(canvas) {
 
   // ---- Loop: runs only while something moves or the picture is still refining ----
   const FINISHED = 72; let T, slow, shown, count = 0, last = 0, pending = 0, dirty = true, scale = 1, lag = 16, told = -1, backdrop = {}, lost = false;
-  const wake = () => { const z = level(); if (Math.abs(z - told) > 1e-4) v.onzoom(told = z); if (!pending && !lost) { last = performance.now(); pending = requestAnimationFrame(tick); } };
+  let photo = null;                               // the traced picture on show, if any: whatever moves or changes the guitar ends it
+  const wake = () => { photo?.end(); const z = level(); if (Math.abs(z - told) > 1e-4) v.onzoom(told = z); if (!pending && !lost) { last = performance.now(); pending = requestAnimationFrame(tick); } };
   function tick(t) {
     pending = 0; const dt = clamp(t - last, 1, 50) / 1000; last = t; if (!T) return;
     let moving = false; const w = 2 / ease, x = w * dt, decay = 1 / (1 + x + .48 * x * x + .235 * x * x * x);   // critically damped spring
@@ -258,6 +263,19 @@ export async function createViewer(canvas) {
     invalidate() { dirty = true; wake(); },
     resize() { const k = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * k), h = Math.round(canvas.clientHeight * k); if (!w || !h || T?.w === w && T?.h === h) return; renderer.setSize(w, h, false); T?.dispose(); slow?.dispose(); slow = null; scale = 1; T = targets(w, h); camera.aspect = w / h; if (named) { v.view(named, { keep: true }); jump(); } count = 0; wake(); },
     render(samples = FINISHED) { prepare(); dirty = false; seen = place(camera, now); shown = T; for (count = 0; count < samples; count++) sample(T, camera, count, false); present(T, null, backdrop); },
+    // Ray-traces the current view, finer and finer. onprogress: 0..1, then null once something ends the photo
+    async photo(onprogress, samples = 600) {
+      const { trace } = await import('./photo.js'); v.render(1); cancelAnimationFrame(pending); pending = 0;
+      const k = Math.min(1, Math.sqrt(2.4e6 / (T.w * T.h))), w = Math.round(T.w * k), h = Math.round(T.h * k), me = photo = { end() { photo = null; onprogress(null); }, show: () => present({ w: T.w, h: T.h, sum: { texture: job.texture } }, null, { ...backdrop, exposure: TRACED }) };
+      const job = trace({ renderer, scene, camera, lights: lights.map(o => o.l), dist: seen, width: w, height: h, small: matchMedia('(pointer: coarse)').matches });
+      let done = 0; (function next() {
+        if (photo !== me) return; for (let i = 0; i < 2; i++) job.step();
+        if (job.samples >= 1 && (job.samples | 0) > done) { done = job.samples | 0; me.show(); onprogress(Math.min(1, done / samples)); } if (done < samples) requestAnimationFrame(next);
+      })();
+    },
+    get tracing() { return !!photo; },
+    endPhoto() { if (photo) wake(); },
+    photoBlob() { photo.show(); return new Promise(r => canvas.toBlob(r, 'image/png')); },
     capture({ view = 'front', az, el, width = 700, height = 1600, background = null, ortho = false, samples = 24 } = {}) {
       const c = pose(az === undefined ? view : 'front', width / height), t = targets(width, height, 0), out = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }); if (az !== undefined) Object.assign(c, { az, el: el || 0 });
       prepare(); let cam = still; cam.aspect = width / height; if (ortho) { const h = Math.exp(c.far) * slope; cam = orthoCamera; Object.assign(cam, { left: -h * width / height, right: h * width / height, top: h, bottom: -h }); }

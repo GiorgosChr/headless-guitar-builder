@@ -120,6 +120,14 @@ const VIEWS = [['front', 'Front'], ['back', 'Back'], ['hero', 'Angled'], ['bass'
 const go = id => viewer?.view(guitar?.root.matrixWorld.determinant() < 0 && { bass: 'treble', treble: 'bass' }[id] || id);   // mirrored when left-handed
 $('#views').append(...VIEWS.map(([id, name]) => el('button', { type: 'button', textContent: name, onclick: () => go(id) })));
 for (const b of $$('#stills button')) b.onclick = () => go(b.dataset.view);
+// Ray-traced photo of the current view. Anything that moves or changes the guitar ends it.
+const photoBar = on => { $('#photo').hidden = !on; $('#views').hidden = on; };
+$('#views').append(el('button', { type: 'button', id: 'snap', textContent: 'Photo', title: 'Ray-trace this view for the most realistic picture', onclick: () => {
+  photoBar(true); $('#hint').className = 'done'; $('#traced').removeAttribute('value'); $('#keep').disabled = true; $('#photo label').textContent = 'Ray tracing';
+  viewer.photo(p => { photoBar(p !== null); if (p !== null) { $('#traced').value = p; $('#keep').disabled = false; if (p === 1) $('#photo label').textContent = 'Photo ready'; } }).catch(e => { console.error(e); viewer.endPhoto(); photoBar(false); say("Couldn't ray-trace this view."); });
+} }));
+$('#leave').onclick = () => { viewer.endPhoto(); photoBar(false); };
+$('#keep').onclick = async () => save(await viewer.photoBlob(), file('png'));
 
 const press = key => $('#canvas').dispatchEvent(new KeyboardEvent('keydown', { key })), level = $('#level');
 $('#closer').onclick = () => press('+'); $('#further').onclick = () => press('-'); $('#fit').onclick = () => viewer?.view('hero', { keep: true });

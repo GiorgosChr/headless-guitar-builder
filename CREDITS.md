@@ -14,6 +14,8 @@ No third-party wood photographs are used.
 
 ## Software
 
+[three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) by Garrett Johnson (MIT, licences in `vendor/pathtracer`) draw the ray-traced photos.
+
 [three.js](https://github.com/mrdoob/three.js), in `vendor/three`:
 
 ```
