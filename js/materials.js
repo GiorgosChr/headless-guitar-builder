@@ -8,7 +8,6 @@ const P = o => new THREE.MeshPhysicalMaterial(o), lin = (r, g, b) => new THREE.C
 const TILE = 10, SURFACES = {
   blasted: ['vn(p * 15., 15.) * .55 + vn(p * 33. + 3.7, 33.) * .45', .0032, '.93 + .07 * vn(p * 15., 15.)'],
   brushed: ['vn(vec2(p.x * .5, p.y * 18.), vec2(.5, 18.)) * .6 + vn(vec2(p.x * 1.5, p.y * 33.) + 5.3, vec2(1.5, 33.)) * .4', .004, '.8 + .2 * vn(vec2(p.x * .5, p.y * 18.), vec2(.5, 18.))'],
-  polished: ['0.', 0, '.7 + .3 * smoothstep(.25, .8, vn(p * .3, .3) * .6 + vn(p * 1.5 + 2.1, 1.5) * .4)'],
   peel: ['vn(p * 1.5, 1.5) * .65 + vn(p * 3.5 + 1.3, 3.5) * .35', .012, '1.'],
   moulded: ['vn(p * 7., 7.) * .5 + vn(p * 17. + 8.1, 17.) * .5', .005, '.9 + .1 * vn(p * 5., 5.)'],
 };
@@ -26,15 +25,15 @@ const surface = name => once('s' + name, () => {
   return { normalMap: b.normal, roughnessMap: b.orm };
 });
 
-// Reflectance at normal incidence, linear. Black is dyed anodising (an oxide film, not a bare metal) unless polished, where it is black chrome.
-const F0 = { chrome: [.5, .51, .52], gold: [.86, .55, .2], nickel: [.6, .54, .45], steel: [.46, .45, .43], brass: [.74, .53, .24], copper: [.95, .64, .54] };
+// Reflectance at normal incidence, linear. Black is dyed anodising (an oxide film, not a bare metal; as dark as in product photos) unless polished, where it is black chrome.
+export const F0 = { chrome: [.5, .51, .52], gold: [.86, .55, .2], nickel: [.6, .54, .45], blacknickel: [.17, .15, .13], steel: [.46, .45, .43], brass: [.74, .53, .24], copper: [.95, .64, .54] };
 // id: hardware colour id from data.js (black, chrome, gold, nickel, white) or steel | brass | copper; variant: polished | satin | brushed (brushed along u)
 export const metal = (id, variant = 'satin') => once(`m${id}${variant}`, () => {
-  const name = `${id} ${variant}`, tex = surface(id === 'white' ? 'peel' : { polished: 'polished', satin: 'blasted', brushed: 'brushed' }[variant]);
+  const name = `${id} ${variant}`, kind = id === 'white' ? 'peel' : { satin: 'blasted', brushed: 'brushed' }[variant], tex = kind && surface(kind);      // polished: no texture, a pattern would show on the flat covers
   if (id === 'white') return P({ name, ...tex, color: '#e9e7e1', roughness: variant === 'polished' ? .28 : .42, clearcoat: .35, clearcoatRoughness: .22 });
-  if (id === 'black' && variant !== 'polished') return P({ name, ...tex, color: lin(.0085, .0085, .009), metalness: 0, ior: 1.77, roughness: .42 });
+  if (id === 'black' && variant !== 'polished') return P({ name, ...tex, color: lin(.0075, .0075, .008), metalness: 0, ior: 1.58, roughness: .42 });
   const color = id === 'black' ? lin(.052, .052, .054) : F0[id] ? lin(...F0[id]) : id;
-  return P({ name, ...tex, color, metalness: 1, roughness: { polished: .1, satin: .32, brushed: .3 }[variant], ...(variant === 'brushed' && { anisotropy: .5, anisotropyRotation: Math.PI / 2 }) });
+  return P({ name, ...tex, color, metalness: 1, roughness: { polished: .08, satin: .32, brushed: .3 }[variant], ...(variant === 'brushed' && { anisotropy: .5, anisotropyRotation: Math.PI / 2 }) });
 });
 export const plastic = (color, { gloss = .5, coat = 0 } = {}) => once(`p${color}${gloss}${coat}`, () => P({ name: `plastic ${color}`, ...(gloss < .6 && surface('moulded')), color, roughness: 1 - gloss, clearcoat: coat, clearcoatRoughness: .05 }));
 export const cavity = () => once('cavity', () => P({ name: 'cavity', color: '#0b0b0c', roughness: .95 }));

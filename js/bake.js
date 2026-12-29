@@ -18,5 +18,10 @@ export function bake({ region, ppm = 6, frag, uniforms = {}, maps = ['color', 'n
   const old = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(old); renderer.autoClear = auto;
   return { rt, dispose: () => rt.dispose(), ...Object.fromEntries(maps.map((n, i) => [n, rt.textures[i]])) };
 }
+// Canvas with the colours of a bake, which is used up
+export function toCanvas(b) {
+  const w = b.rt.width, h = b.rt.height, d = new Uint8ClampedArray(w * h * 4), t = document.createElement('canvas'), c = document.createElement('canvas'); renderer.readRenderTargetPixels(b.rt, 0, 0, w, h, d); b.dispose();
+  t.width = c.width = w; t.height = c.height = h; t.getContext('2d').putImageData(new ImageData(d, w, h), 0, 0); const g = c.getContext('2d'); g.scale(1, -1); g.drawImage(t, 0, -h); return c;
+}
 // Small LRU cache for bakes and materials: value must have dispose()
 export function lru(max) { const m = new Map(); return (k, make) => { if (m.has(k)) { const v = m.get(k); m.delete(k); m.set(k, v); return v; } const v = make(); m.set(k, v); if (m.size > max) { const [k0, v0] = m.entries().next().value; m.delete(k0); v0.dispose?.(); } return v; }; }

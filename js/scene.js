@@ -190,9 +190,11 @@ export async function createViewer(canvas) {
     body: () => [20, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300],
     bridge: () => [26, 26, 0, (L.bridge.front - L.bridge.tail - 18) / 2 - L.g.dy, 6, L.bridge.front + L.bridge.tail + 75, L.n * 10.5 + 80],
     head: () => [-26, 10, 0, L.nut.Y + L.head.length / 2 - 8, 2, L.head.length + 85, L.n * 7.2 + 60],
-    jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : L.s.jack === 'side' ? [100, 4, L.jack.x - 12, -14, -21, 125, 125] : [30, 20, L.jack.x, L.jack.Y, 0, 125, 125],
+    jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : [100, 4, L.jack.x - 12, -14, -21, 125, 125],
     controls: () => { const q = [...L.knobs, L.switch], mid = k => q.reduce((t, p) => t + p[k], 0) / q.length; return [20, 12, mid('x'), mid('Y'), 0, 190, 170]; },
-    board: () => [16, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100], strap: () => { const { x, Y } = L.strapButtons[1]; return [-35, 14, x, Y, -21, 130, 130]; },
+    board: () => [16, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100],
+    pickups: () => { const [a, z] = [L.pickups[0].Y, L.pickups.at(-1).Y]; return [16, 14, 0, (a + z) / 2, 2, a - z + 75, L.n * 10.3 + 75]; },
+    truss: () => L.s.truss === 'wheel' ? [-22, -30, 0, L.end - 6, 2, 80, 95] : [-26, 60, 0, L.nut.Y + L.head.length - 8, -2, 85, 95],
     now: () => { const h = 2 * seen * slope; return [now.az * side, now.el, now.x * side, now.y, now.z, h, h * camera.aspect]; },   // the picture on screen
   };
   const pose = (name, aspect) => { const [az, el, x, y, z, h, w] = (VIEWS[name] || VIEWS.hero)(); return { az: az * side, el, x: x * side, y, z, far: Math.log(Math.max(h, w / aspect) / 2 / slope) }; };

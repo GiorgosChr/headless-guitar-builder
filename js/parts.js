@@ -17,17 +17,17 @@ export function rounded(p, r = .2, closed = true) {
 }
 const area = p => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 
-// Extruded outline(s) from z = 0 to depth with rounded edges. bevel: [bottom, top] or one number; holes: outlines cut through; corner: radius for sharp outline corners
-export function slab(outline, depth, { bevel = .3, holes = [], corner = .3, seg = 3 } = {}) {
-  const [b0, b1] = Array.isArray(bevel) ? bevel : [bevel, bevel], pos = [], nor = [], uv = [], idx = [], loops = [outline, ...holes].map((o, i) => rounded(area(o) > 0 === !i ? o : [...o].reverse(), max(corner, b0 * 1.05, b1 * 1.05)));
-  const rows = []; for (const [b, top] of [[b0, 0], [b1, 1]]) for (let j = 0, k = b ? seg : 0; j <= k; j++) { const a = b ? (top ? j : j - k) / k * PI / 2 : 0; rows.push([b * (1 - cos(a)), top ? depth - b + b * sin(a) : b + b * sin(a), cos(a), sin(a)]); }
-  for (const l of loops) {
+// Extruded outline(s) from z = 0 to depth with rounded edges. bevel: [bottom, top] or one number; holes: outlines cut through, inner: their bevel; corner: radius for sharp outline corners
+export function slab(outline, depth, { bevel = .3, holes = [], inner = bevel, corner = .3, seg = 3 } = {}) {
+  const edge = i => [i ? inner : bevel].flatMap(b => Array.isArray(b) ? b : [b, b]), pos = [], nor = [], uv = [], idx = [], loops = [outline, ...holes].map((o, i) => rounded(area(o) > 0 === !i ? o : [...o].reverse(), max(corner, ...edge(i).map(b => b * 1.05))));
+  for (const [n, l] of loops.entries()) {
+    const rows = [], [b0, b1] = edge(n); for (const [b, top] of [[b0, 0], [b1, 1]]) for (let j = 0, k = b ? seg : 0; j <= k; j++) { const a = b ? (top ? j : j - k) / k * PI / 2 : 0; rows.push([b * (1 - cos(a)), top ? depth - b + b * sin(a) : b + b * sin(a), cos(a), sin(a)]); }
     let u = 0; const m = l.length + 1, base = pos.length / 3;
     for (let i = 0; i < m; i++) { const q = l[i % l.length], o = l[(i || 1) - 1]; if (i) u += hypot(q.x - o.x, q.y - o.y); for (const [off, z, c, s] of rows) { pos.push(q.x - q.nx * off, q.y - q.ny * off, z); nor.push(q.nx * c, q.ny * c, s); uv.push(u, z); } }
     for (let i = 0; i < m - 1; i++) for (let j = 0; j < rows.length - 1; j++) { const a = base + i * rows.length + j, b = a + rows.length; idx.push(a, b, b + 1, a, b + 1, a + 1); }
   }
-  for (const [b, z, s] of [[b0, 0, -1], [b1, depth, 1]]) {
-    const pts = loops.map(l => l.map(q => new THREE.Vector2(q.x - q.nx * b, q.y - q.ny * b))), base = pos.length / 3;
+  for (const [z, s] of [[0, -1], [depth, 1]]) {
+    const pts = loops.map((l, i) => { const b = edge(i)[+(s > 0)]; return l.map(q => new THREE.Vector2(q.x - q.nx * b, q.y - q.ny * b)); }), base = pos.length / 3;
     for (const q of pts.flat()) { pos.push(q.x, q.y, z); nor.push(0, 0, s); uv.push(q.x, q.y); }
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts[0], pts.slice(1))) idx.push(base + i, base + (s > 0 ? j : k), base + (s > 0 ? k : j));
   }
@@ -40,6 +40,28 @@ export const rect = (w, h, r = 0, x = 0, y = 0) => { const q = []; r = min(r, w 
 export const circle = (r, x = 0, y = 0, seg = 32) => Array.from({ length: seg }, (_, i) => [x + r * cos(i / seg * TAU), y + r * sin(i / seg * TAU)]);
 // Slot (stadium) of width w from (x0, y0) to (x1, y1)
 export function slot(w, x0, y0, x1, y1, seg = 8) { const a = Math.atan2(y1 - y0, x1 - x0), q = []; for (const [x, y, s] of [[x1, y1, -1], [x0, y0, 1]]) for (let i = 0; i <= seg; i++) { const t = a + s * PI / 2 + i / seg * PI; q.push([x + w / 2 * cos(t), y + w / 2 * sin(t)]); } return q; }
+
+// Splits triangles until long(p, q) holds for no edge any more. Triangles on both sides of an edge split it alike, so no gaps open.
+export function refine(g, long) {
+  const a = ['position', 'normal', 'uv'].map(k => [g.attributes[k].itemSize, [...g.attributes[k].array]]), p = a[0][1], at = i => [p[3 * i], p[3 * i + 1], p[3 * i + 2]]; let idx = [...g.index.array];
+  for (let from = 0; from !== p.length / 3;) {
+    from = p.length / 3; const mid = new Map(), out = [], half = (i, j) => {
+      if (!long(at(i), at(j))) return [];
+      const k = min(i, j) * 1e6 + max(i, j); if (!mid.has(k)) { mid.set(k, p.length / 3); for (const [c, v] of a) for (let q = 0; q < c; q++) v.push((v[i * c + q] + v[j * c + q]) / 2); } return [mid.get(k)];
+    };
+    for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = idx.slice(i, i + 3), q = [a, ...half(a, b), b, ...half(b, c), c, ...half(c, a)], s = q.findIndex(v => v >= from), m = q.length; if (s < 0) out.push(a, b, c); else for (let k = 1; k < m - 1; k++) out.push(q[s], q[(s + k) % m], q[(s + k + 1) % m]); }
+    idx = out;
+  }
+  return geometry(...a.map(v => v[1]), idx);
+}
+// Cuts a hole into a finely split surface: rim(x, y, z) gives the nearest point of its rim for points inside the hole
+export function drill(g, rim) {
+  const p = g.attributes.position, hit = [], idx = g.index.array, out = []; for (let i = 0; i < p.count; i++) { const q = rim(p.getX(i), p.getY(i), p.getZ(i)); if (q) p.setXYZ(i, ...q); hit.push(!!q); }
+  for (let i = 0; i < idx.length; i += 3) if (!(hit[idx[i]] && hit[idx[i + 1]] && hit[idx[i + 2]])) out.push(idx[i], idx[i + 1], idx[i + 2]); return g.setIndex(out);
+}
+
+// The same surface seen from the other side
+export function inside(g) { const n = g.attributes.normal.array, q = g.index.array; for (let i = 0; i < n.length; i++) n[i] *= -1; for (let i = 0; i < q.length; i += 3) [q[i], q[i + 1]] = [q[i + 1], q[i]]; return g; }
 
 // Moves the vertices of a geometry: f(x, y, z) returns the new [x, y, z]
 export function warp(g, f) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...f(p.getX(i), p.getY(i), p.getZ(i))); g.computeVertexNormals(); return g; }

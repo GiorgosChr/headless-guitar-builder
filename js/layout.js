@@ -55,7 +55,7 @@ export function layout(s) {
   // pickups: angle follows the fan, the bridge pickup keeps clear of the bridge
   const fan = Math.atan2(fretAt(24, 30) - fretAt(24, -30), 60), H = 'humbucker', S = 'single', kinds = { hh: [H, 0, H], h: [0, 0, H], hsh: [H, S, H], hs: [S, 0, H], hss: [S, S, H], sss: [S, S, S], ss: [S, 0, S] }[s.puLay];
   const deepH = k => k === H ? 19 : 10.5, reach = (n - 1) * 5.25 + 8, tilt = Math.max(0, g.slope - Math.tan(fan * .55));
-  const Ybridge = Math.max(45 - dy, g.bridge.front - dy + deepH(kinds[2]) + 5 + reach * tilt), Yneck = Math.min(end - (kinds[0] === H ? 21 : 13), kinds[0] === H ? 138 : 148);      // on long scales the neck pickup stays below the cutaways
+  const Ybridge = Math.max(45 - dy, g.bridge.front - dy + deepH(kinds[2]) + 5 + reach * tilt), Yneck = Math.min(end - (kinds[0] === H ? 21 : 13) - (s.truss === 'wheel' ? 13 : 0), kinds[0] === H ? 138 : 148);      // on long scales the neck pickup stays below the cutaways; a wheel on the truss rod needs room
   const pickups = [['neck', Yneck, .7, 4.75], ['middle', (Yneck + (kinds[0] === S ? -10 : -19) + Ybridge + deepH(kinds[2])) / 2, .62, 5], ['bridge', Ybridge, .55, 5.15]]
     .map(([role, Y, k, sp], i) => kinds[i] && { role, kind: kinds[i], x: 0, Y, angle: fan * k, half: (n - 1) * sp }).filter(Boolean);
   // controls
@@ -65,9 +65,9 @@ export function layout(s) {
   const outline = bodyOutline(s.shape, n, g.tail), at = ([x, Y, r]) => [x + e, Y, r], [p, q] = [V.plate.at(-1), V.plate[0]], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0];
   const cover = { outline: fillet([mid, ...V.plate, mid].map(at), 4).slice(1), screws: V.screws.map(at) };
   const L = { s, n, g, INCH, BODY_T, BOARD_Z, BOARD_T, FRAME, outline, outlineKey: [s.shape, n, g.tail.Y.toFixed(2), g.slope.toFixed(4)].join(), halfAt, boardZ, fretAt, endAt, end, frets: g.frets, radius: RADIUS, wire: WIRE, strings, nut, fan, pickups, knobs, switch: { type: s.switch, x: sw[0] + e, Y: sw[1], angle: C.sw[2] }, minis, cover, bridge: { ...g.bridge, saddles: strings.map(t => t.saddle), pitch: 10.5 } };
-  L.head = headLayout(s, n, nut);
+  L.head = headLayout(s, n, nut); L.head.face = s.hpiece === 'hipshot-headpiece' ? Math.max(...strings.map(t => t.nut[2])) - 6.5 : 6.4;      // height of the slab the string lock stands on
   L.strapButtons = sal ? [{ x: -87 - (n - 6) * 5.4, Y: -111, angle: Math.PI - .1 }, { x: -106 - (n - 6) * 5.4, Y: 276, angle: 0 }] : [{ x: -76 - (n - 6) * 5.4, Y: -120, angle: Math.PI - .1 }, { x: -131 - (n - 6) * 5.4, Y: 282, back: true }];   // the Boden has its upper one on the back of the horn
-  L.jack = { x: (sal ? 141 : 148) + e, Y: 2 };                              // front jack; the side jack sits on the nearest edge below it
+  L.jack = { x: (sal ? 141 : 148) + e, Y: 2 };                              // the side jack sits on the nearest edge below this
   // Angled cup on the bass side of the back, where the Kyber has it. angle = long axis from +X, the plug leaves along it: up and towards the tail when the guitar is played
   L.backJack = { x: (sal ? -84 : -82) - (n - 6) * 5.4, Y: -36, angle: .82 + Math.PI, length: 88, width: 31 };
   // Neck bolts, placed as on the real guitars: four, five with 7 strings, six from 8

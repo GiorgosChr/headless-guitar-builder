@@ -1,5 +1,4 @@
 // Outlines of the headless tips, in the frame of layout.js. No three.js here: the Node test loads this file.
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 // Open polyline through [x, y, r]: every corner becomes a circular arc of radius r (mm), reduced where the edges are too short
 export function fillet(p, step = 6) {
@@ -35,17 +34,21 @@ function kyber(w) {
   return line;
 }
 
+// Wave at the end of a Strandberg head: [x as part of the half width, mm behind the nut]. Mean of seven necks
+const WAVE = [[-1, 40.8], [-.875, 41.5], [-.75, 42], [-.625, 42.3], [-.5, 42.3], [-.375, 41.8], [-.25, 41], [-.125, 39.9], [0, 38.6], [.125, 37.4], [.25, 36.2], [.375, 35.2], [.5, 34.5], [.625, 34.2], [.75, 34.4], [.875, 35], [1, 35.8]];
+const FLARE = 2.6, SHORT = 6.7;                                           // the wood is this much wider than the neck beside the nut; the slab on top ends this much before it
+
 // nut: { half, bass: Y, treble: Y, Y }. Outlines run from the bass edge of the neck round the tip to the treble edge. base: Y where the string lock starts, k: its slope
+// wave: join: where the head starts beside the nut, step: where the fretboard drops to the slab, slab: outline of the slab (join and step: mm behind the nut)
 export function headLayout(s, n, nut) {
-  const w = nut.half, slope = (nut.treble - nut.bass) / (2 * w), a = w + 2.8, b = w + 1.6, style = { flush: 'flush', 'mini-kyber-style': 'kyber' }[s.tip] || 'wave';
+  const w = nut.half, slope = (nut.treble - nut.bass) / (2 * w), style = { flush: 'flush', 'mini-kyber-style': 'kyber' }[s.tip] || 'wave', late = s.nut === 'zero-fret' ? 2.6 : 0, hip = s.hpiece === 'hipshot-headpiece';
   if (style === 'kyber') {                                                 // straight across, whatever the slant of the nut
-    const base = Math.max(nut.bass, nut.treble) + (s.nut === 'zero-fret' ? 7.2 : 5), flat = dense(fillet(kyber(w), 8));
+    const base = Math.max(nut.bass, nut.treble) + (late ? 7.2 : 5), flat = dense(fillet(kyber(w), 8));
     return { style, outline: flat.map(([x, y]) => [x, base + y]), base, k: 0, length: base - nut.Y + 60 };
   }
-  // measured from the real necks: a block slightly wider than the neck, ending in a wave
-  const g = s.hpiece === 'hipshot-headpiece' ? 5 : 0, p = style === 'flush' ? [[-w, 0, 0], [-w, 31 + g / 2, 2], [w, 31 + g / 2, 2], [w, 0, 0]] : [[-w, -5, 0], [-w, -1, 7], [-a, 6, 7], [-b, 44 + g, 2.6], [-.62 * w, 47.4 + g, 15], [.52 * w, 35.8 + g, 17], [b, 41.6 + g, 1.3], [a, 6, 7], [w, -1, 7], [w, -5, 0]];   // g: room for the longer Hipshot block
-  const flat = dense(fillet(p, 8)), at = ([x, y]) => [x, nut.Y + y + slope * x];
-  // edge of the fretboard (or veneer) wood inside the raised rim, point for point with the outline
-  const inner = style === 'flush' ? null : flat.map(([x, y]) => at([clamp(y < 20 ? x : x * w / b, -w, w), y - 6.2 * smooth(12 + g, 32 + g, y)]));
-  return { style, outline: flat.map(at), inner, base: nut.Y + 9, k: slope, length: Math.max(...flat.map(q => q[1])) };
+  const g = late + (hip ? 5 : 0), at = ([x, y]) => [x, nut.Y + y + slope * x], common = { style, base: nut.Y + late + (hip ? 5.4 : 9), k: slope };      // g: room for the longer Hipshot block
+  if (style === 'flush') { const flat = dense(fillet([[-w, 0, 0], [-w, 31 + g / 2, 2], [w, 31 + g / 2, 2], [w, 0, 0]], 8)); return { ...common, outline: flat.map(at), length: Math.max(...flat.map(q => q[1])) }; }
+  const join = 6.2 + late, end = (half, back, r) => { const c = curve(WAVE.map(([x, y]) => [x * half, y + g - back])); return c.map((p, i) => [...p, i === 0 ? r[0] : i === c.length - 1 ? r[1] : 0]).filter((p, i) => !i || i === c.length - 1 || half - Math.abs(p[0]) > (p[0] < 0 ? 2.2 : .9)); };      // no points inside the rounded corners
+  const flat = dense(fillet([[-w - FLARE, join, 0], ...end(w + .2, 0, [2, .6]), [w + FLARE, join, 0]], 8)), slab = dense(fillet([[-w, join - 3, 0], ...end(w, SHORT, [1.3, .5]), [w, join - 3, 0]], 8));
+  return { ...common, outline: flat.map(at), slab: slab.map(at), join, step: late + (hip ? 4.9 : 7.6), length: Math.max(...flat.map(q => q[1])) };
 }

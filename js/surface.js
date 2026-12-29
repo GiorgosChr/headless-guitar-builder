@@ -2,7 +2,7 @@
 // The facets (forearm, belly, heel) were measured on the real guitars.
 import { BODY_T } from './layout.js';
 export const EDGE_WIDTH = { standard: 3, beveled: 9, rounded: 8, sculpted: 18 };        // mm from the outline to where the top edge treatment ends
-const TOP_DROP = { standard: 3, beveled: 4.8, rounded: 8, sculpted: 6.5 };               // depth of the edge treatment at the outline
+export const TOP_DROP = { standard: 3, beveled: 4.8, rounded: 8, sculpted: 6.5 };               // depth of the edge treatment at the outline
 const BACK_EDGE = { standard: [3, 3], beveled: [4, 4], rounded: [8, 8], sculpted: [13, 7.5] };   // same for the back: [width, depth]
 const HEEL = { 'set-neck': 21, 'neck-through': 30 };                                     // depth of the scoop at a glued neck joint
 

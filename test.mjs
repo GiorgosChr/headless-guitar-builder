@@ -19,9 +19,9 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
 }
 assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
 
-// ---- real scale lengths, square perpendicular fret, 12th fret halfway ----
+// ---- real scale lengths, square 9th fret, 12th fret halfway ----
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
-const L = layout(D.normalise({ multi: '27-25.5', perp: '9' })), n = L.n - 1;
+const L = layout(D.normalise({ multi: '27-25.5' })), n = L.n - 1;
 near(L.strings[0].nut[1] - L.strings[0].saddle[1], 27 * 25.4); near(L.strings[n].nut[1] - L.strings[n].saddle[1], 25.5 * 25.4);
 near(L.fretAt(9, -20), L.fretAt(9, 20)); near(L.fretAt(12, L.strings[0].at(L.strings[0].nut[1] - 13.5 * 25.4)[0]), L.strings[0].nut[1] - 13.5 * 25.4);
 const F = layout(D.normalise({ scaleType: 'fixed', fixed: '25.5' })); near(F.fretAt(0, -20), F.fretAt(0, 20)); near(F.strings[0].saddle[1], -F.g.dy);
@@ -52,8 +52,8 @@ export function overlaps(input) {
 const ids = id => D.GROUPS.find(g => g.id === id).opts.map(o => o.id), scales = [...ids('fixed').map(fixed => ({ scaleType: 'fixed', fixed })), ...ids('multi').map(multi => ({ scaleType: 'multi', multi }))];
 for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
   const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };
-  overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
+  overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), puCover: pick('puCover', 1), truss: pick('truss', 1), frets: pick('frets', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
 });
-for (const shape of ids('shape')) for (const strings of ids('strings')) for (const pu of ids('pu')) for (const puLay of ids('puLay')) overlaps({ shape, strings, pu, puLay, controls: '4', mini: 'two' });
+for (const shape of ids('shape')) for (const strings of ids('strings')) for (const pu of ids('pu')) for (const puLay of ids('puLay')) for (const truss of ids('truss')) overlaps({ shape, strings, pu, puLay, truss, controls: '4', mini: 'two' });
 if (problems.size) { for (const [k, { v, s }] of problems) console.log(v < 0 ? 'overlap' : v.toFixed(1) + ' mm', k, '#' + D.encode(s)); assert.fail(problems.size + ' overlaps'); }
 console.log(`ok, ${builds} builds checked for overlaps`);

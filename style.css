@@ -93,8 +93,6 @@ summary::after { content: "+"; font-family: var(--head); width: 10px; text-align
 .multi i { background: repeating-linear-gradient(115deg, var(--c) 0 7px, var(--c1, var(--c)) 9px 14px, var(--c2, var(--c)) 16px 20px); }
 .denim i { background: repeating-linear-gradient(45deg, rgb(255 255 255 / .28) 0 1px, transparent 1px 3px), var(--c); }
 .onyx i { background: repeating-linear-gradient(95deg, var(--c) 0 1.5px, transparent 2px 5px), repeating-linear-gradient(87deg, var(--c1, var(--c)) 0 1px, #101012 2px 9px); }
-.coil i { background: linear-gradient(var(--c) 47%, #000 47% 53%, var(--c1) 53%); }
-.cover i { background: repeating-linear-gradient(90deg, rgb(255 255 255 / .16) 0 1px, transparent 1px 3px), var(--c); }
 .plain i { background: var(--c); }
 .no i, .wood .none { background: linear-gradient(to top right, transparent 47%, var(--ink) 47% 52%, transparent 52%); }
 select { width: 100%; padding: 6px 30px 6px 10px; appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23808388' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 11px center var(--panel); border: 1px solid var(--line); border-radius: 3px; }

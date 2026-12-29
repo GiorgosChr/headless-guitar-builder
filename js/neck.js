@@ -5,11 +5,11 @@ import { opt } from './data.js';
 import { fillet } from './head.js';
 import { woodMaterial } from './woods.js';
 import { paintMaterial } from './finish.js';
-import { metal, plastic } from './materials.js';
+import { metal, plastic, cavity } from './materials.js';
 import { bake } from './bake.js';
-import { mesh } from './parts.js';
-export const deps = ['shape', 'strings', 'scaleType', 'multi', 'perp', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'board', 'treat', 'frets', 'bridge', 'wire', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
-  'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind'];   // the last ones for painted necks
+import { mesh, screw, refine, drill } from './parts.js';
+export const deps = ['shape', 'strings', 'scaleType', 'multi', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'truss', 'topType', 'top', 'body', 'board', 'treat', 'frets', 'bridge', 'wire', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
+  'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'coat'];   // the last ones for painted necks and heads
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const range = (n, a = 0, b = 1) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n), mix = (p, q, t) => p.map((v, i) => lerp(v, q[i], t));
@@ -17,7 +17,7 @@ const JOINT = 4;                                                           // z 
 
 // ---- surfaces ----
 function geometry(pos, nor, idx) {
-  const g = new THREE.BufferGeometry(), uv = new Float32Array(pos.length / 3 * 2); for (let i = 0; i < uv.length / 2; i++) { const nx = nor[i * 3] || 0; uv[i * 2] = pos[i * 3] + Math.sign(nx) * smooth(.55, .95, Math.abs(nx)) * (JOINT - pos[i * 3 + 2]); uv[i * 2 + 1] = pos[i * 3 + 1]; }      // the sides unfold, so their grain runs lengthwise
+  const g = new THREE.BufferGeometry(), uv = new Float32Array(pos.length / 3 * 2), turned = v => smooth(.55, .95, Math.abs(v)); for (let i = 0; i < uv.length / 2; i++) { const [x, y, z] = pos.slice(i * 3, i * 3 + 3), nx = nor[i * 3] || 0, ny = nor[i * 3 + 1] || 0; uv[i * 2] = x + Math.sign(nx) * turned(nx) * (JOINT - z); uv[i * 2 + 1] = y - 12 * turned(ny) * (JOINT - z); }      // the sides unfold, so their grain runs lengthwise; the ends show short end grain
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
 // Smooth surface through rows of points [x, y, z] or [x, y, z, nx, ny, nz]; missing normals come from the neighbours. Faces row direction x column direction, or the other way when flipped.
@@ -50,12 +50,16 @@ const CURVE = 2.25;                                                       // sup
 // Cross-section from the bass edge round the back to the treble edge: [x, depth below the joint]. k: 0 at the nut .. 1 at the body
 // sq: 0 for the playing profile .. 1 for the square heel; the facets slide out to the corners
 function profile(kind, hw, D, k, sq = 0) {
-  if (kind === 'rounded-c') { const c = lerp(2 / CURVE, .12, sq); return range(100, 0, Math.PI).map(a => [-hw * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** c, D * Math.abs(Math.sin(a)) ** c]); }
-  const m = hw * lerp(-.2, .2, k), f = hw * .4, c = lerp(2.8, D - 2, sq), at = (x, sg) => lerp(x, sg * (hw - 2), sq), r = lerp(3, 1.5, sq), R = lerp(6.5, 1.5, sq), z = (1 - sq) * 1.1;                           // trapezoid: the flat for the thumb drifts from the bass side at the nut to the treble side at the body
-  return fillet([[-hw, 0, 0], [-hw, c, r], [at(m - f, -1), D - z * k, R], [at(m + f, 1), D - z * (1 - k), R], [hw, c, r], [hw, 0, 0]], 4);
+  if (kind === 'rounded-c') { const c = lerp(2 / CURVE, .12, sq), x = lerp(.66 * hw, hw - 2, sq); return { flat: [-x, x], p: range(100, 0, Math.PI).map(a => [-hw * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** c, D * Math.abs(Math.sin(a)) ** c]) }; }
+  const m = hw * lerp(-.24, .2, k), f = hw * .36, c = lerp(2.8, D - 2, sq), at = (x, sg) => lerp(x, sg * (hw - 2), sq), r = lerp(3, 1.5, sq), R = lerp(3.6, 1.5, sq), z = (1 - sq) * 1.1, flat = [at(m - f, -1), at(m + f, 1)];                           // trapezoid: the flat for the thumb drifts from the bass side at the nut to the treble side at the body
+  return { flat, p: fillet([[-hw, 0, 0], [-hw, c, r], [flat[0], D - z * k, R], [flat[1], D - z * (1 - k), R], [hw, c, r], [hw, 0, 0]], 4) };
 }
 const lengths = p => p.reduce((a, q, i) => (a.push(i ? a[i - 1] + Math.hypot(...q.slice(0, 3).map((v, k) => v - p[i - 1][k])) : 0), a), []);
-function resample(p, fractions) { const l = lengths(p), total = l.at(-1); let i = 0; return fractions.map(f => { const t = f * total; while (i < p.length - 2 && l[i + 1] < t) i++; return mix(p[i], p[i + 1], clamp((t - l[i]) / (l[i + 1] - l[i] || 1), 0, 1)); }); }
+// Points of a profile that go with the points of the section of the head: corner to corner, evenly in between. l: lengths along that section
+function resample({ p, flat }, l) {
+  const own = lengths(p), total = own.at(-1), at = x => { const i = Math.max(1, p.findIndex(q => q[0] >= x)); return lerp(own[i - 1], own[i], clamp((x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1), 0, 1)); }, c = WALL + (ARC + 1 >> 1), a = l[c], b = l.at(-1 - c), A = at(flat[0]), B = at(flat[1]);
+  let i = 0; return l.map(v => { const t = v <= a ? v / a * A : v <= b ? A + (v - a) / (b - a) * (B - A) : B + (v - b) / (l.at(-1) - b) * (total - B); while (i < p.length - 2 && own[i + 1] < t) i++; return mix(p[i], p[i + 1], clamp((t - own[i]) / (own[i + 1] - own[i] || 1), 0, 1)); });
+}
 // Side of a flat plate at outline point p: from the top edge down the wall and round the back edge, with normals
 const side = (p, n, zt, zb, r) => [...range(WALL - 1, 0, (WALL - 1) / WALL).map(t => [p[0], p[1], lerp(zt, zb + r, t), n[0], n[1], 0]),
   ...range(ARC, 0, Math.PI / 2).map(a => { const c = Math.cos(a), o = r * (1 - c); return [p[0] - n[0] * o, p[1] - n[1] * o, zb + r - r * Math.sin(a), n[0] * c, n[1] * c, -Math.sin(a)]; })];
@@ -64,18 +68,25 @@ function plateSection(e, zb, r) {
   return [...b, ...range(FLAT, 0, 1).slice(1, -1).map(k => [...mix(p.slice(0, 3), q.slice(0, 3), k), 0, 0, -1]), ...t];
 }
 
+const ROD = { r: 4.1, z: -3.8 };                                             // access hole in the head: radius and height of its middle, as on the real one
+const tipY = (L, x) => Math.max(...L.head.outline.slice(1).map((q, i) => { const p = L.head.outline[i]; return (p[0] - x) * (q[0] - x) <= 0 ? lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0] || 1)) : -Infinity; }));      // where the head ends at x
+const LID = .5;                                                            // edge radius of the bare wood on top of the wave
+// Flat plate from z0 to z1 with softened upper edges. line: [{ p, n: outward normal, r: largest radius }]
+const lid = (line, z0, z1, R) => {
+  const rows = line.map(({ p, n, r: most = R }) => { const r = Math.min(R, most); return [[p[0], p[1], z0, n[0], n[1], 0], ...range(6, 0, Math.PI / 2).map(k => { const c = Math.cos(k), o = r * (1 - c); return [p[0] - n[0] * o, p[1] - n[1] * o, z1 - r + r * Math.sin(k), n[0] * c, n[1] * c, Math.sin(k)]; })]; });
+  return mergeGeometries([sheet(rows), cap(rows.map(r => r.at(-1).slice(0, 3)), [0, 0, 1])]);
+};
 const FACE = JOINT + 5.3;                                                 // top of the veneer on the Mini Kyber head, 1 mm thick
 function shaftAndHead(s, L, surf) {
-  const { nut, head } = L, w = nut.half, out = head.outline, slope = head.k, rim = head.style === 'wave', ky = head.style === 'kyber', o = ky ? head.base - nut.Y : 0, joinY = 7.5 + o, startY = o - 5;
+  const { nut, head } = L, w = nut.half, out = head.outline, slope = head.k, wave = head.style === 'wave', ky = head.style === 'kyber', o = ky ? head.base - nut.Y : 0, joinY = wave ? head.join : 7.5 + o, startY = wave ? Infinity : ky ? o - 5 : 0;      // startY: where the outline of the head begins
   // outline with outward normals, local height above the nut and an edge radius that never exceeds the corner radius
-  const zb = -10.5, R = 2.8, pts = out.map((p, i) => {
+  const zb = wave ? -14.8 : -11.5, R = wave ? 1.2 : 2.8, solid = s.overlay === 'neck', pts = out.map((p, i) => {
     const a = out[Math.max(i - 1, 0)], b = out[Math.min(i + 1, out.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = Math.atan2((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]), (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]));
-    const y = p[1] - nut.Y - slope * p[0]; return { p, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], y, in: head.inner?.[i], r: Math.min(R, turn < 0 ? .85 * l / 2 / -turn : R) };
+    const y = p[1] - nut.Y - slope * p[0]; return { p, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], y, r: Math.min(R, turn < 0 ? .85 * l / 2 / -turn : R) };
   });
   for (const o of [pts, [...pts].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) q.r = Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])); });
-  // raised rim of the wave: heights of its inner and outer edge, and its own edge radius
-  const lip = (p, q, y) => { const k = smooth(-4, 3, y), zi = lerp(JOINT, L.boardZ(w, Math.max(p[1], nut.Y)) + .4, k), zo = zi + .1 * k + 1.9 * smooth(18, 38, y), r = Math.min(1.1, .45 * Math.hypot(p[0] - q[0], p[1] - q[1])); return { zi, zo, r, zt: zo - r }; };
-  const wallTop = q => rim ? lip(q.p, q.in, q.y).zt : ky && q.y >= o ? FACE - 1 : JOINT;
+  // top of the walls: the wave is flat on top, with a slab of other wood on it unless the neck wood goes all the way up
+  const TOP = wave && solid ? head.face : JOINT, wallTop = q => wave ? TOP - (q.y < joinY - .01 ? 0 : LID) : ky && q.y >= o ? FACE - 1 : JOINT;
   // body edge where the neck enters it
   const inBody = L.outline.filter(p => Math.abs(p[0]) < L.halfAt(230) + 1 && p[1] > L.end), Yb = Math.max(...inBody.map(p => p[1])), through = s.joint === 'neck-through';
   const yEnd = L.endAt(0) - nut.Y, yb = Yb - nut.Y, endSlope = L.endAt(1) - L.endAt(0), D12 = nut.Y - L.fretAt(12, 0);
@@ -84,41 +95,54 @@ function shaftAndHead(s, L, surf) {
   const heel = through ? { a: yb + 78, b: yb + 3, z: -12, r: 8 } : { a: yb + 18, b: yb - 2, z: -16, c: yb - 6, d: yb - 72 };          // measured: the back flares just before the body, the facets fade out beside it
   const edge = (y, sgn) => {                                               // outline point at local height y
     const Y0 = nut.Y + y, k = y > startY ? slope : slope * smooth(-120, -25, y) + endSlope * smooth(yEnd + 60, yEnd + 4, y) + (through ? (lineT - lineB) / 2 / half * smooth(line + 75, line + 2, y) * smooth(line - 60, line - 1, y) : 0); let Y = Y0 + k * sgn * w; Y = Y0 + k * sgn * L.halfAt(Y); const h = L.halfAt(Math.min(Y, sgn < 0 ? nut.bass : nut.treble));
-    if (y <= startY) return { p: [sgn * h, Y], n: [sgn, 0], in: [sgn * h, Y], y };
+    if (y <= startY) return { p: [sgn * h, Y], n: [sgn, 0], y };
     const o = sgn < 0 ? pts : [...pts].reverse(), i = Math.max(1, o.findIndex(q => q.y >= y)), a = o[i - 1], b = o[i], t = clamp((y - a.y) / (b.y - a.y || 1), 0, 1), f = smooth(startY, startY + 4, y), n = mix(a.n, b.n, t), l = Math.hypot(...n), p = mix(a.p, b.p, t);
-    return { p: [lerp(sgn * h, p[0], f), p[1]], n: n.map(v => v / l), in: a.in ? mix(a.in, b.in, t) : p, y, i, r: lerp(a.r, b.r, t) };
+    return { p: [lerp(sgn * h, p[0], f), p[1]], n: n.map(v => v / l), y, i, r: lerp(a.r, b.r, t) };
   };
-  const ys = [yEnd, yEnd + 1.5, ...range(Math.max(2, Math.round(((through ? line - .2 : heel.d) - yEnd) / 9)), yEnd + 6, through ? line - .2 : heel.d).slice(0, through ? undefined : -1), ...(through ? [line] : []), ...range(44, through ? line + .1 : heel.d, heel.a).slice(0, -1), ...range(34, heel.a, -34).slice(0, -1), ...(ky ? [...range(30, -34, o - .01), ...range(9, o + .01, joinY)] : range(38, -34, joinY))];
-  let fr; const last = { b: edge(joinY, -1), t: edge(joinY, 1) }, topAt = q => rim && q.y <= -5 ? JOINT : wallTop(q);
+  const ys = [yEnd, yEnd + 1.5, ...range(Math.max(2, Math.round(((through ? line - .2 : heel.d) - yEnd) / 9)), yEnd + 6, through ? line - .2 : heel.d).slice(0, through ? undefined : -1), ...(through ? [line] : []), ...range(44, through ? line + .1 : heel.d, heel.a).slice(0, -1), ...range(34, heel.a, -34).slice(0, -1), ...(ky ? [...range(30, -34, o - .01), ...range(9, o + .01, joinY)] : wave ? [...range(8, -34, joinY - 19).slice(0, -1), ...range(28, joinY - 19, joinY - 3.2).slice(0, -1), ...range(12, 0, Math.PI / 2).map(a => joinY - 3.2 * Math.cos(a))] : range(38, -34, joinY))];
+  // The wave starts with a crease that leans back. Below it a round cutter has scooped out the shaft: the flat of its back widens in two arcs to the corners of the head
+  const LEAN = 2.4, start = i => ({ p: pts.at(i).p, n: [i ? 1 : -1, 0], y: joinY, i: 1, r: R }), lean = p => [p[0], p[1] + LEAN * clamp((TOP - p[2]) / (TOP - zb), 0, 1), ...p.slice(2)];
+  let fr, crease; const last = wave ? { b: start(0), t: start(-1) } : { b: edge(joinY, -1), t: edge(joinY, 1) }, topAt = wallTop;
   const section = (b, t, z, r) => plateSection({ B: b.p, T: t.p, nB: b.n, nT: t.n, zB: topAt(b), zT: topAt(t) }, z, r);
-  { const l = lengths(section(last.b, last.t, zb, R)); fr = l.map(v => v / l.at(-1)); }
+  { const c = section(last.b, last.t, zb, R); fr = lengths(c); if (wave) crease = c.map(lean); }
   const rows = ys.map(y => {
-    const b = edge(y, -1), t = edge(y, 1), m = smooth(o - 8, o + 6.5, y), h = smooth(heel.a, heel.b, y), plateRow = m > 0 && section(b, t, zb, R);
+    const b = edge(y, -1), t = edge(y, 1), m = wave ? 0 : smooth(o - (ky ? 8 : 16), o + 6.5, y), h = smooth(heel.a, heel.b, y), plateRow = m > 0 && section(b, t, zb, R);
     if (m === 1) return plateRow;
-    const hw = (t.p[0] - b.p[0]) / 2, D0 = 13.85 + 1.5 * -y / D12, D = through ? D0 : lerp(D0, JOINT - heel.z, clamp((heel.a - y) / (heel.a - heel.b), 0, 1) ** 2), zB = topAt(b), zT = topAt(t);
+    const hw = (t.p[0] - b.p[0]) / 2, D0 = 15 + 1.3 * -y / D12, D = through ? D0 : lerp(D0, JOINT - heel.z, clamp((heel.a - y) / (heel.a - heel.b), 0, 1) ** 2), zB = topAt(b), zT = topAt(t);
     const heelRow = through && h > 0 && section(b, t, heel.z, heel.r);
     return resample(profile(s.profile, hw, D, clamp(y / (yb + 20), 0, 1), through ? 0 : smooth(heel.c, heel.d, y)), fr).map(([x, d], i) => {
       const u = (x / hw + 1) / 2; let p = [lerp(b.p[0], t.p[0], u), lerp(b.p[1], t.p[1], u), lerp(lerp(zB, zT, u), JOINT - D, d / D)];
-      if (heelRow) { const [X, Y, z] = heelRow[i]; p = mix(p, [X, Y, JOINT + (z - JOINT) * (JOINT - surf.facet(X, Y) + (y < line - .1 ? -3 : .3)) / (JOINT - heel.z)], h); } return m > 0 ? mix(p, plateRow[i].slice(0, 3), m) : p;
+      if (heelRow) { const [X, Y, z] = heelRow[i]; p = mix(p, [X, Y, JOINT + (z - JOINT) * (JOINT - surf.facet(X, Y) + (y < line - .1 ? -3 : .3)) / (JOINT - heel.z)], h); }
+      if (wave && joinY - y < 19) {
+        const c = crease[i], v = clamp((TOP - c[2]) / (TOP - zb), 0, 1), s = joinY - y, t = clamp(1 - s / lerp(3.2, 19, v ** .8), 0, 1), x = lerp(p[0], c[0], 1 - Math.sqrt(1 - t * t));
+        return [x, nut.Y + y + slope * x + LEAN * v * clamp(1 - s / 19, 0, 1) ** 2, lerp(p[2], c[2], clamp(1 - s / 19, 0, 1) ** 2)];
+      }
+      return m > 0 ? mix(p, plateRow[i].slice(0, 3), m) : p;
     });
   });
-  // head: wall and rounded back edge along the outline, flat back, and the raised rim of the wave
-  const ring = [{ p: last.b.p, n: last.b.n, y: joinY, in: last.b.in, r: R }, ...pts.slice(last.b.i, pts.length - last.t.i), { p: last.t.p, n: last.t.n, y: joinY, in: last.t.in, r: R }];
+  // head: wall and rounded back edge along the outline, flat back
+  const ring = [{ p: last.b.p, n: last.b.n, y: joinY, r: R }, ...pts.slice(last.b.i, pts.length - last.t.i).filter(q => !wave || q.y > joinY + LEAN + .3), { p: last.t.p, n: last.t.n, y: joinY, r: R }];
   for (const o of [ring, [...ring].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) o[i] = Object.assign(q, { r: Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])) }); });
-  const walls = ring.map(q => side(q.p, q.n, wallTop(q), zb, q.r)), seam = rows.at(-1).slice(WALL + ARC + 1, -(WALL + ARC + 1)).reverse(), back = [...walls.map(r => r.at(-1)), ...seam].map(p => p.slice(0, 3));
+  const walls = ring.map((q, i) => { const c = side(q.p, q.n, wallTop(q), zb, q.r); return wave && i % (ring.length - 1) === 0 ? c.map(lean) : c; }), seam = rows.at(-1).slice(WALL + ARC + 1, -(WALL + ARC + 1)).reverse(), back = [...walls.map(r => r.at(-1)), ...seam].map(p => p.slice(0, 3));
   const nEnd = [endSlope, -1, 0].map(v => v / Math.hypot(1, endSlope));
-  const geo = [sheet(rows, true), cap(rows[0].map(p => p.slice(0, 3)), nEnd), sheet(walls, true), cap(back, [0, 0, -1])];
-  // everything on the face starts at the loft rows beside the nut
-  const from = rim ? -4 : o, sideRows = ys.filter(y => y > from && y < joinY), full = [...sideRows.map(y => edge(y, -1)), ...ring, ...sideRows.reverse().map(y => edge(y, 1))];
-  if (rim) geo.push(sheet(full.map(q => {
-    const { zi, zo, r } = lip(q.p, q.in, q.y), a = [q.p[0] - q.n[0] * r, q.p[1] - q.n[1] * r], d = [q.in[0] - a[0], q.in[1] - a[1]], l = Math.hypot(...d) || 1, e = [q.in[0] - d[0] / l * .15, q.in[1] - d[1] / l * .15];
-    return [...range(7, 0, Math.PI / 2).map(k => [q.p[0] - q.n[0] * r * (1 - Math.cos(k)), q.p[1] - q.n[1] * r * (1 - Math.cos(k)), zo - r + r * Math.sin(k)]), ...range(9).slice(1).map(k => [...mix(a, e, k), zi + (zo - zi) * (1 - k) ** 1.8]), [...q.in, zi - .13], [...q.in, zi - 1]];
-  })));
-  const face = ky && (() => {                                              // veneer with a softened edge
-    const rowsF = full.map(q => { const r = Math.min(.55, q.r ?? 1); return [[q.p[0], q.p[1], FACE - 1, q.n[0], q.n[1], 0], ...range(6, 0, Math.PI / 2).map(k => [q.p[0] - q.n[0] * r * (1 - Math.cos(k)), q.p[1] - q.n[1] * r * (1 - Math.cos(k)), FACE - r + r * Math.sin(k), q.n[0] * Math.cos(k), q.n[1] * Math.cos(k), Math.sin(k)])]; });
-    return mergeGeometries([sheet(rowsF), cap(rowsF.map(r => r.at(-1).slice(0, 3)), [0, 0, 1])]);
-  })();
-  return { wood: mergeGeometries(geo), face };
+  const shaft = sheet(rows, true), { uv } = shaft.attributes; rows.forEach((r, j) => { const l = lengths(r), a = r.findIndex(p => p[0] > -16.5), b = r.findLastIndex(p => p[0] < 16.5); r.forEach((p, i) => uv.setXY(j * r.length + i, i < a ? r[a][0] + l[i] - l[a] : i > b ? r[b][0] + l[i] - l[b] : p[0], p[1])); });      // straight laminations in the middle, and the grain goes round the sides without a break
+  const geo = [shaft, cap(rows[0].map(p => p.slice(0, 3)), nEnd), cap(back, [0, 0, -1])]; let wall = sheet(walls, true), bore = null;
+  walls.forEach((c, j) => { const l = lengths(c), x = ring[j].n[0], t = Math.sign(x) * smooth(.55, .95, Math.abs(x)); c.forEach((_, i) => wall.attributes.uv.setX(j * c.length + i, c.at(-1)[0] + t * (l.at(-1) - l[i]))); });      // the grain of the sides runs on from the shaft
+  if (s.truss === 'head') {                                                 // access to the truss rod: a round hole in the end of the head, plain wood at the rim, dark further in
+    const { r, z } = ROD, tip = x => tipY(L, x), ring = (d, n = 40) => range(n, 0, 2 * Math.PI).map(a => { const c = Math.cos(a), e = Math.sin(a); return [r * c, tip(r * c) - d, z + r * e, -c, 0, -e]; });
+    wall = drill(refine(wall, (p, q) => { const l = Math.hypot(...p.map((v, i) => v - q[i])); return l > .5 && Math.hypot((p[0] + q[0]) / 2, (p[2] + q[2]) / 2 - z) < r + l / 2 + .4; }), (x, y, h) => { const d = Math.hypot(x, h - z), k = r / (d || 1); return d < r ? [x * k, tip(x * k), z + (h - z) * k] : null; });
+    geo.push(sheet([ring(0), ring(1.3)], true)); bore = sheet([ring(1.3), ring(14)], true);
+  }
+  geo.push(wall);
+  // tops: of the bare wood, of the slab lying on it, or of the thin veneer of the Mini Kyber
+  let face = null;
+  if (wave) {
+    geo.push(lid(ring, TOP - LID, TOP, LID)); geo.push(sheet(rows.filter((_, i) => ys[i] > joinY - 3.21).map(r => [r[0], r.at(-1)])));
+    if (!solid) face = lid(head.slab.map((p, i, a) => { const q = a[i - 1] || p, r = a[i + 1] || p, l = Math.hypot(r[0] - q[0], r[1] - q[1]); return { p, n: [-(r[1] - q[1]) / l, (r[0] - q[0]) / l] }; }), JOINT, head.face, .35);
+  } else if (ky) {                                                         // starts at the loft rows beside the nut
+    const sideRows = ys.filter(y => y > o && y < joinY); face = lid([...sideRows.map(y => edge(y, -1)), ...ring, ...sideRows.reverse().map(y => edge(y, 1))], FACE - 1, FACE, .55);
+  }
+  return { wood: mergeGeometries(geo), face, bore };
 }
 
 // ---- fretboard ----
@@ -131,30 +155,27 @@ function boardSurface(s, L) {
   };
 }
 function boardParts(s, L, topZ) {
-  const N = L.frets, { nut, head } = L, scallop = s.scallop === 'yes', bound = s.boardBind !== 'none', bw = 1.6, roll = .9, tail = { flush: x => L.fretAt(0, x) + head.length, kyber: () => head.base }[head.style];
+  const N = L.frets, { nut, head } = L, scallop = s.scallop === 'yes', bound = s.boardBind !== 'none', bw = 1.6, roll = .9, tail = { flush: x => L.fretAt(0, x) + head.length, kyber: () => head.base, wave: x => L.fretAt(0, x) + head.step }[head.style], soft = head.style === 'wave' ? Math.min(2.3, head.step - 4.6) : 0;      // soft: rounded edge where it drops
   // cross lines: q in 0..N follows the frets, N..N+1 the end of the board, 0..-1 from the nut to the end of the wood behind it
   const line = q => q < 0 ? x => lerp(L.fretAt(0, x), tail(x), -q) : q <= N ? x => L.fretAt(q, x) : x => lerp(L.fretAt(N, x), L.endAt(x), q - N);
   const row = (q, drop = 0) => {
     const Y = line(q), half = y => L.halfAt(Math.min(y, nut.Y)), end = sg => half(Y(sg * half(Y(0)))), hb = end(-1), ht = end(1), at = (x, dz) => [x, Y(x), topZ(x, Math.min(Y(x), L.fretAt(0, x))) - drop - dz], sideAt = (sg, h) => [[sg * h, Y(sg * h), JOINT], [sg * h, Y(sg * h), lerp(JOINT, at(sg * h, roll)[2], .5)], ...range(6, 0, Math.PI / 2).map(a => at(sg * (h - roll * (1 - Math.cos(a))), roll * (1 - Math.sin(a))))];
     const a = -hb + (bound ? bw : roll), b = ht - (bound ? bw : roll); return { bass: [...sideAt(-1, hb), ...(bound ? [at(-hb + bw, 0)] : [])], top: range(26, a, b).map(x => at(x, 0)), treble: [...(bound ? [at(ht - bw, 0)] : []), ...sideAt(1, ht).reverse()] };
   };
-  const per = scallop ? 16 : 2, qs = [...(bound ? [N + .7] : [N + 1, N + .98]), ...range(N * per, N, 0), ...(tail ? range(6, 0, -.985).slice(1) : [])], qe = [N + 1, N + .98, N + .7];
-  const rows = qs.map(q => row(q, q === N + 1 ? .12 : 0)); if (tail) rows.push(row(-1, .4));
-  const out = { board: [], binding: [] }, endRows = qe.map(q => row(q, q === N + 1 ? .12 : 0)), join = r => [...r.bass, ...r.top.slice(1, -1), ...r.treble];
-  if (bound) { out.board.push(sheet(rows.map(r => r.top))); for (const k of ['bass', 'treble']) out.binding.push(sheet([...endRows.slice(0, 2), ...rows].map(r => r[k]))); out.binding.push(sheet(endRows.map(r => r.top))); }
-  else out.board.push(sheet(rows.map(join)));
+  const per = scallop ? 16 : 2, qs = [...(bound ? [N + .7] : [N + 1, N + .98]), ...range(N * per, N, 0), ...range(6, 0, soft ? soft / head.step - 1 : -.985).slice(1)], qe = [N + 1, N + .98, N + .7];
+  const rows = qs.map(q => row(q, q === N + 1 ? .12 : 0)); rows.push(...(soft ? range(6, 0, Math.PI / 2).slice(1).map(a => row(soft / head.step * (1 - Math.sin(a)) - 1, soft * (1 - Math.cos(a)))) : [row(-1, .4)]));
+  const out = { board: [], binding: [], tail: [] }, cut = head.style === 'flush' ? qs.indexOf(0) : rows.length - 1,      // cut: a flush head gets its own face from the nut on
+    endRows = qe.map(q => row(q, q === N + 1 ? .12 : 0)), join = r => [...r.bass, ...r.top.slice(1, -1), ...r.treble];
+  for (const [to, r] of [[out.board, rows.slice(0, cut + 1)], [out.tail, rows.slice(cut)]]) if (r.length > 1) to.push(sheet(r.map(bound ? q => q.top : join)));
+  if (bound) { for (const k of ['bass', 'treble']) out.binding.push(sheet([...endRows.slice(0, 2), ...rows].map(r => r[k]))); out.binding.push(sheet(endRows.map(r => r.top))); }
   out.board.push(sheet([endRows[0], ...rows].map(r => [r.bass[0], r.treble.at(-1)].map(p => [...p, 0, 0, -1])), true));   // underside, seen past the rounded shaft
   const e = L.endAt(1) - L.endAt(0), capOf = (r, n) => { const p = join(r); return cap(p, n); };
-  (bound ? out.binding : out.board).push(capOf(endRows[0], [e, -1, 0].map(v => v / Math.hypot(1, e)))); if (tail) out.board.push(capOf(rows.at(-1), [-head.k, 1, 0].map(v => v / Math.hypot(1, head.k))));
-  if (head.style === 'wave') {                                             // board wood behind the nut, up to the wave inside the rim
-    const wave = x => { let m = -Infinity; head.inner.forEach((p, i, a) => { const q = a[i + 1]; if (q && (p[0] - x) * (q[0] - x) <= 0) m = Math.max(m, p[0] === q[0] ? Math.max(p[1], q[1]) : lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0]))); }); return m; };
-    const xs = range(60, -nut.half + .01, nut.half - .01), y1 = xs.map(x => wave(x) + .5); const rowsH = range(12).map(t => xs.map((x, i) => { const Y = lerp(L.fretAt(0, x), y1[i], t); return [x * (1 + .015 * Math.min(1, 4 * t)), Y, L.boardZ(x, Y)]; }));      // reaches a little under the rim
-    out.head = mergeGeometries([sheet(rowsH), ...[0, -1].map(i => sheet(rowsH.map(r => [[...r.at(i).slice(0, 2), JOINT], r.at(i)]), !i))]);
-  }
+  (bound ? out.binding : out.board).push(capOf(endRows[0], [e, -1, 0].map(v => v / Math.hypot(1, e)))); (head.style === 'flush' ? out.tail : out.board).push(capOf(rows.at(-1), [-head.k, 1, 0].map(v => v / Math.hypot(1, head.k))));
+  if (out.tail.length) out.head = mergeGeometries(out.tail);
   // glue line and the filled ends of the fret slots
   const strip = (sg, Ys, z0, z1) => sheet(Ys.map(Y => { const x = sg * (L.halfAt(Y) + .012); return [[x, Y, z0], [x, Y, z1]]; }), sg < 0), dark = [];
   for (const sg of [-1, 1]) {
-    const Yn = sg < 0 ? nut.bass : nut.treble; dark.push(strip(sg, range(8, L.endAt(sg * L.halfAt(L.end)) + .1, (tail ? tail(sg * nut.half) : Yn) - .1), JOINT - .05, JOINT + .06));
+    dark.push(strip(sg, range(8, L.endAt(sg * L.halfAt(L.end)) + .1, tail(sg * nut.half) - .1), JOINT - .05, JOINT + .06));
     if (!bound) for (let f = 1; f <= N; f++) { const Y = L.fretAt(f, sg * L.halfAt(L.fretAt(f, 0))), z = topZ(sg * L.halfAt(Y), Y); dark.push(strip(sg, [Y - .27, Y + .27], z - 2.5, z - roll)); }
   }
   out.dark = dark; return out;
@@ -264,11 +285,14 @@ function sideDots(s, L, add) {
 }
 export function build(s, L, surf) {
   const g = new THREE.Group(), add = (o, mat) => g.add(o.isObject3D ? o : mesh(o, mat)), { head } = L, hw = 72, region = [-hw, Math.floor(L.end) - 12, 2 * hw, Math.ceil(L.top - L.end) + 24];
-  const painted = s.neckFin.startsWith('painted'), neckMat = painted ? paintMaterial(s, { gloss: /gloss/.test(s.neckFin) }) : woodMaterial(opt(s, 'neck'), { region, ppm: 7, finish: { 'raw-satin': 'raw', 'tung-oil': 'oil', 'clear-satin': 'satin', 'clear-gloss': 'gloss' }[s.neckFin] });
-  const boardMat = woodMaterial(opt(s, 'board'), { region: [-44, region[1], 88, Math.ceil(L.nut.Y - L.end) + 68], ppm: 9, finish: 'satin', treat: s.treat });
-  const faceMat = s.headFin === 'black' ? plastic('#0c0c0e', { gloss: .6, coat: 1 }) : s.headFin !== 'natural' ? paintMaterial(s, { gloss: true }) : s.overlay !== 'none' || head.style === 'kyber' ? woodMaterial(s.overlay === 'none' ? 'ebony' : opt(s, 'overlay'), { region: [-hw, Math.floor(L.nut.Y) - 14, 2 * hw, Math.ceil(head.length) + 28], ppm: 9, finish: 'gloss' }) : boardMat;
+  const painted = s.neckFin.startsWith('painted'), neckMat = painted ? paintMaterial(s, { gloss: /gloss/.test(s.neckFin), wood: opt(s, 'neck'), region, ppm: 7, shift: 200 }) : woodMaterial(opt(s, 'neck'), { region, ppm: 7, shift: 200, finish: { 'raw-satin': 'raw', 'tung-oil': 'oil', 'clear-satin': 'satin', 'clear-gloss': 'gloss' }[s.neckFin] });
+  const boardMat = woodMaterial(opt(s, 'board'), { region: [-44, region[1], 88, Math.ceil(L.nut.Y - L.end) + 92], ppm: 9, finish: 'satin', treat: s.treat });
+  // face of the head: its own veneer, or the wood of the fretboard, of the body top or of the neck
+  const spec = opt(s, { board: 'board', neck: 'neck', top: s.topType === 'none' ? 'body' : 'top' }[s.overlay] || 'overlay'), cut = { region: [-hw, Math.floor(L.nut.Y) - 14, 2 * hw, Math.ceil(head.length) + 28], ppm: 9 };
+  const faceMat = s.headFin === 'black' ? plastic('#0c0c0e', { gloss: .6, coat: 1 }) : s.headFin !== 'natural' ? paintMaterial(s, { gloss: /gloss/.test(s.coat), wood: spec, ...cut }) : { board: boardMat, neck: neckMat }[s.overlay] || woodMaterial(spec, { ...cut, finish: 'gloss' });
   const topZ = boardSurface(s, L), body = shaftAndHead(s, L, surf), board = boardParts(s, L, topZ), bind = opt(s, 'boardBind');
   add(body.wood, neckMat); if (body.face) add(body.face, faceMat);
+  if (body.bore) { const nut = screw(metal('steel', 'polished'), 3.9, 'hex', 'cap'); nut.position.set(0, tipY(L, 0) - 8, ROD.z); nut.rotation.x = -Math.PI / 2; add(nut); add(body.bore, cavity()); }
   add(mergeGeometries(board.board), boardMat); if (board.head) add(board.head, faceMat);
   if (board.binding.length) add(mergeGeometries(board.binding), s.boardBind === 'flamed-maple' ? woodMaterial('flamed-maple', { region, finish: 'gloss' }) : plastic(bind.c[0], { gloss: .6 }));
   add(mergeGeometries(board.dark), plastic('#1d140d', { gloss: .2 }));

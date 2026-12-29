@@ -27,15 +27,16 @@ W('Koa', '#a9774c', '#76482a', { cut: 'side', ring: [5, .5, 2, .8], pore: [.45, 
 W('Flamed Koa', '#ae7b4e', '#76482a', { ring: [5, .45, 2, .8], pore: [.4, 4, .2, 0], p: '#4f2c16', c: '#5f3a22', streak: [.45, 8], fibre: .08, ...FLAME(1.2) });
 W('Maple', '#e5ccab', '#c9a67c', { ...MAPLE });
 W('Flamed Maple', '#e4c9a6', '#c8a476', { ...MAPLE, ...FLAME(1.3) });
-W('Quilted Maple', '#e4c8a5', '#c8a072', { ...MAPLE, fig: ['quilt', 1.15, 1.25] });
+W('Quilted Maple', '#e6cda9', '#c89f70', { ...MAPLE, jitter: .02, line: [.35, .2], c: '#b87a3c', fig: ['quilt', 1, 1.2] });
 W('Birdseye Maple', '#e3c7a2', '#b98c5c', { ...MAPLE, cut: [-14, 92, .02, 5], fig: ['birdseye', 1, 1], ...FLAME(.15) });
 W('Burled Maple', '#d9b48c', '#a06f48', { ...BURL(1, 1.1), p: '#4a2a18' });
 W('Spalted Maple', '#e2caa4', '#c4a47a', { ...MAPLE, c: '#a98a68', p: '#1d1713', fig: ['spalt', 1, 1.5] });
 W('Spalted Tamarind', '#e4d2b4', '#c9b08a', { ...MAPLE, c: '#8f7a62', p: '#15100d', fig: ['spalt', 1, 1.5] });
 W('Flamed Spalted Maple', '#e2c9a2', '#c4a47a', { ...MAPLE, c: '#a98a68', p: '#1d1713', fig: ['spalt', 1, 1.5], ...FLAME(.8) });
-W('Roasted Maple', '#b58558', '#8a5a35', { ...MAPLE });
-W('Roasted Flamed Maple', '#b58356', '#875531', { ...MAPLE, ...FLAME(1.2) });
-W('Roasted Birdseye Maple', '#b48255', '#7a4a2a', { ...MAPLE, cut: [-14, 92, .02, 5], fig: ['birdseye', 1, 1], ...FLAME(.15) });
+const ROASTED = { ...MAPLE, cut: 'rift', jitter: .04, line: [.75, .3], ring: [3.1, .35, -2, .7], fleck: .42, tone: .22, fibre: .09 };                // baked: straight dark growth lines and ray flecks stand out
+W('Roasted Maple', '#a16b3d', '#724423', { ...ROASTED });
+W('Roasted Flamed Maple', '#a96f3e', '#784624', { ...ROASTED, ...FLAME(1.2) });
+W('Roasted Birdseye Maple', '#a96f3e', '#6b3d1f', { ...ROASTED, cut: [-14, 92, .02, 5], fig: ['birdseye', 1, 1], ...FLAME(.15) });
 W('Poplar Burl', '#cda870', '#7a5227', { ...BURL(1, 1), p: '#33200f' });
 W('Buckeye Burl', '#d8bd92', '#8a6a4a', { ...BURL(1, 1), c: '#656a70', p: '#2c221c', fig: ['buckeye', 1, 1] });
 W('Flamed Redwood', '#a4684a', '#74402b', { ring: [2.6, .5, 3, .5], cut: 'quarter', fibre: .05, ...FLAME(1) });
@@ -114,15 +115,22 @@ export const SPECIALS = [
 export const FLAKES = L('Aqua #14aebf; Black Rainbow #3a3a48; Cosmic #5a3cc0; Gold #d0a034; Green #28a04a; Monster #96cc30; Ocean #1868b4; Pink #e85a9e; Purple #8040c4; Red #c41e2e; Silver #b8bcc2');
 
 export const INLAY_MATS = L('Mother of Pearl #e9ebe6; Abalone #4fa59b; White Acrylic #fafafa; Black Acrylic #101012; Green Acrylic #35c040; Red Acrylic #d81c24; Pink Acrylic #ff5aa5; Blue Acrylic #2468e8; Gold Metal Flake Acrylic #d3a237; Mirror Gold #edc65c; Luminlay Green #b8f5b0; Luminlay Blue #9fd8ff; Black / Pink / Green Staggered #101012 #ff5aa5 #35c040; Blue & White Staggered #2468e8 #fafafa; Clay #c9a577');
-const passive = s => s.pu === 'passive-humbuckers', open = s => passive(s) && s.puCover === 'uncovered-open-coils';
-export const PICKUP_COLORS = [
-  ...L('Black #141416 #141416; White #eeece4 #eeece4; Cream #e9d9ae #e9d9ae; Racing Green #46d21a #46d21a; Purple #6a2bc0 #6a2bc0', { pk: 'coil' }),
-  ...L('Cream / Black #e9d9ae #141416; White / Black #eeece4 #141416; Racing Green / Black #46d21a #141416', { pk: 'coil', when: open }),
-  ...L('Brushed Black #2a2a2d; Brushed Chrome #b9bcc0; Brushed Gold #c79f4d; Aged Nickel #a39c8d', { pk: 'cover', when: s => s.pu !== 'single-coils' && !open(s) }),
-  ...SOLIDS.filter(o => !/black|white|cream|racing green|^purple$/i.test(o.name)).slice(0, 21).map(o => ({ ...o, id: 'painted-' + o.id, pk: 'paint' })),
-  ...L('Gunmetal #565b63; Blue Mist Metallic #7fa9c9; Gold #c79a3c; Color Shift #6d3cc0; Green To Purple Color Shift #2f8a70', { pk: 'paint' }).map(o => ({ ...o, id: 'painted-' + o.id })),
-  ...['Maple', 'Flamed Maple', 'Birdseye Maple', 'Roasted Maple', 'Roasted Flamed Maple', 'Roasted Birdseye Maple', 'Ebony', 'Royal Ebony', 'Rosewood', 'Purpleheart', 'Bloodwood', 'Zebrawood'].map(n => ({ id: 'wood-' + slug(n), name: n, pk: 'wood', wood: slug(n), c: [] })),
+// Pickup parts sold by Bare Knuckle and Seymour Duncan. tex: pattern in electronics.js, age: also sold aged
+const passive = s => s.pu === 'passive-humbuckers', open = s => passive(s) && s.puCover === 'uncovered-open-coils', hum = s => /h/.test(s.puLay), solo = s => /s/.test(s.puLay);
+const covered = s => passive(s) && !open(s), as = (...v) => ({ when: s => !covered(s) || v.includes(s.puCover) }), any = as('covered', 'radiator', 'tv'), full = as('covered');
+const BOBBINS = [
+  ...L('Black #0e0d12; White #f9f5f2; Cream #e7dbb5; Parchment #ece8dc; Grey #b1b1b1; Red #ce212d; Pink #e0269b; Orange #f49231; Yellow #fadc42; Lime #bfd602; Green #029c3c; Blue #022978; Purple #641f77; Pastel Pink #dcb6ab; Pastel Green #c5d499; Pastel Blue #9edefd', { age: 1 }),
+  ...L('Black Stained Wood #323230; White Stained Wood #f6f6f5; Cream Stained Wood #fdf9d4; Grey Stained Wood #abaca6; Red Stained Wood #bb3025; Pink Stained Wood #be1986; Orange Stained Wood #e6a605; Yellow Stained Wood #f4e728; Lime Stained Wood #c7d60d; Green Stained Wood #61b827; Blue Stained Wood #3a3c80; Purple Stained Wood #653d6e; Pastel Pink Stained Wood #cda89d; Pastel Green Stained Wood #c7c090; Pastel Blue Stained Wood #98bbcb', { tex: 'grain' }),
+  ...L('Red, White & Black Stripes #b3161c #f4f2ec #0e0d12; White & Black Stripes #f4f2ec #0e0d12 #0e0d12; Yellow & Black Stripes #0e0d12 #e3d021 #e3d021; Grey & Black Stripes #0e0d12 #7f858c #7f858c', { tex: 'stripes' }),
 ];
+const COVERS = [
+  ...L('Nickel #cdc8bd; Gold #dcb765; Raw Nickel #aeaa97', { ...any, age: 1 }), ...L('Chrome #d3d6d9; Black #2a2a2c; Brushed Nickel #b9b7ad', any), ...L('Black Nickel #5d564e; Black Chrome #2f2f33', full), ...L('White Powder Coat #eeeae8; Eliminator Red #b01820', { ...full, type: 'plain' }),
+  ...L('Burnt Chrome #4f86c6; Burnt Chrome Battleworn #4f86c6', { ...as('covered', 'tv'), tex: 'burnt' }), ...L('Chrome Battleworn #bcbdbf; Gold Battleworn #dcb765; Black Battleworn #2a2a2c', { ...any, tex: 'worn' }), ...L('Tyger #cecaae; Gold Tyger #dcb765', { ...any, tex: 'tyger' }),
+  ...L('Camo #7b7363; Camo Battleworn #7b7363', { ...any, tex: 'camo' }), ...L('Carbon Fibre #2b2b30', { ...any, tex: 'carbon' }),
+  ...L('Black Camo Print #474648 #f0e7d5 #474648; Blue Camo Print #066faf #6fa0af #565253; Green Camo Print #129a5c #6b8b7b #504f4f; Pink Camo Print #cb2f86 #c08ab0 #5e5b5f; Purple Camo Print #4540a0 #7883b2 #5a595d; Red Camo Print #cb2526 #ae706a #5e5757', { ...full, tex: 'print' }),
+  ...L('Raw Nickel, Gold Mesh #aeaa97 #8f7638; Raw Nickel, Tortoise Shell #aeaa97 #5a1f10', { ...as('mesh'), type: 'multi' }),
+];
+const SINGLES = [...L('White #f9f5f2; Parchment #ece8dc; Cream #e7dbb5; Mint Green #e2f1d0; Black #0e0d12', { age: 1 }), ...L('Grey #b1b1b1; Red #ce212d; Pink #e0269b; Orange #f49231; Yellow #fadc42; Lime #bfd602; Green #029c3c; Blue #022978; Purple #641f77; Pastel Pink #dcb6ab; Pastel Green #c5d499; Pastel Blue #9edefd')];
 export const HW = L('Black #1d1d20; Chrome #c9ccd1; Gold #d1a344; Nickel #b8b0a0; White #eceae4');
 export const TINTS = L('None; Black #15151a; Baked #6b3a18; Aqua #14a0ac; Blue #1c4fc0; Green #1c8a40; Pink #e84a94; Purple #6a2bab; Red #b01820');
 
@@ -136,7 +144,7 @@ export const BRIDGES = [
 // ---- groups. ui: chips | swatch | wood | select | range | color ----
 const is = (k, ...v) => s => v.includes(s[k]);
 const hasTop = s => s.topType !== 'none';
-const not = f => s => !f(s), paints = s => s.finish !== 'natural';
+const paints = s => s.finish !== 'natural';
 const scales = a => a.map(([b, t]) => ({ id: b === t ? `${b}` : `${b}-${t}`, name: b === t ? `${b}"` : `${b}"–${t}"`, b, t }));
 const G = (id, label, ui, opts, x = {}) => ({ id, label, ui, opts: typeof opts === 'string' ? L(opts) : opts, ...x });
 export const SECTIONS = [
@@ -146,7 +154,6 @@ export const SECTIONS = [
     G('strings', 'Strings', 'chips', ['6', '7', '8', '9'].map(n => ({ id: n, name: n })), { def: '7' }),
     G('scaleType', 'Scale', 'chips', 'Multiscale; Fixed'),
     G('multi', 'Multiscale length (bass–treble)', 'chips', scales([[26.5, 25.5], [27, 25.5], [27, 26.5]]), { def: '26.5-25.5', when: is('scaleType', 'multiscale') }),
-    G('perp', 'Perpendicular fret', 'chips', ['5', '7', '9', '12'].map(n => ({ id: n, name: n })), { when: is('scaleType', 'multiscale'), def: '9' }),
     G('fixed', 'Fixed scale length', 'chips', scales([25.5, 26.5, 27].map(v => [v, v])), { when: is('scaleType', 'fixed'), def: '25.5' }),
   ]],
   ['Body', [
@@ -188,8 +195,10 @@ export const SECTIONS = [
     G('profile', 'Neck profile', 'chips', 'EndurNeck style (trapezoidal); Rounded C'),
     G('neckFin', 'Back of neck finish', 'chips', 'Raw / Satin; Tung Oil; Clear Satin; Clear Gloss; Painted Gloss (body colour); Painted Satin (body colour)'),
     G('tip', 'Head shape', 'chips', 'Strandberg style; Mini Kyber style; Flush'),
-    G('overlay', 'Head veneer', 'wood', [{ id: 'none', name: 'Standard' }, ...OVERLAY_WOODS], { when: s => s.tip !== 'flush', hint: 'Standard: the fretboard wood carries on (Strandberg style) or black ebony (Mini Kyber style).' }),
-    G('headFin', 'Head finish', 'chips', 'Natural; Painted (body colour); Black', { when: s => s.tip !== 'flush' }),
+    // the face of the head; `also` makes a choice visible at once: the top comes with the finish of the body, other woods without paint
+    G('overlay', 'Head face', 'wood', [{ id: 'board', name: 'Continues the fretboard', from: 'board' }, { id: 'top', name: 'Matches the body top', from: 'top', also: { headFin: 'painted-body-colour' } }, { id: 'neck', name: 'Neck wood', from: 'neck' }, ...OVERLAY_WOODS].map(o => ({ also: { headFin: 'natural' }, ...o }))),
+    G('headFin', 'Head finish', 'chips', [{ id: 'natural', name: 'Natural' }, { id: 'painted-body-colour', name: 'Body finish' }, { id: 'black', name: 'Black' }]),
+    G('truss', 'Truss rod access', 'chips', [{ id: 'head', name: 'In the end of the head (Strandberg style)' }, { id: 'wheel', name: 'Spoke wheel above the neck pickup' }]),
   ]],
   ['Fretboard', [
     G('board', 'Fretboard wood', 'wood', BOARD_WOODS, { def: 'palemoon-ebony' }),
@@ -205,18 +214,24 @@ export const SECTIONS = [
   ]],
   ['Pickups & electronics', [
     G('pu', 'Pickups', 'chips', 'Passive humbuckers; Active humbuckers; Fishman style; Single coils', { def: 'fishman-style' }),
-    G('puCover', 'Humbucker covers', 'chips', 'Uncovered (open coils); Covered', { when: passive }),
     G('puLay', 'Pickup layout', 'chips', [['hh', 'Two humbuckers'], ['h', 'Bridge humbucker only'], ['hsh', 'Humbucker, single, humbucker'], ['hs', 'Single neck, humbucker bridge'], ['hss', 'Two singles, humbucker bridge'], ['sss', 'Three single coils'], ['ss', 'Two single coils']].map(([id, name]) => ({ id, name, when: s => (s.pu === 'single-coils') === /^s+$/.test(id) }))),
-    G('puColor', 'Pickup colour', 'swatch', PICKUP_COLORS),
-    G('puTint', 'Wooden bobbin tint', 'swatch', TINTS, { when: s => /^wood-/.test(s.puColor) }),
-    G('poles', 'Pole pieces', 'chips', 'Silver #c9ccd1; Black #0a0a0b; Gold #d1a344; Blades #9a9da2', { when: s => passive(s) || /s/.test(s.puLay) }),
-    G('mount', 'Mounting', 'chips', 'Direct Mount; Black Bezels #17171a; Cream Bezels #e9d9ae'),
+    G('puCover', 'Humbucker style', 'chips', [{ id: 'uncovered-open-coils', name: 'Uncovered (open coils)' }, { id: 'covered', name: 'Covered' }, { id: 'radiator', name: 'Radiator' }, { id: 'tv', name: 'TV' }, { id: 'mesh', name: 'Slotted with mesh' }], { when: s => passive(s) && hum(s) }),
+    G('puMetal', 'Cover finish', 'swatch', COVERS, { when: covered }),
+    G('bobOut', 'Outer bobbins', 'swatch', BOBBINS, { when: s => open(s) || covered(s) && /radiator|tv/.test(s.puCover), hint: 'The ones nearest the neck and the bridge.' }),
+    G('bobIn', 'Inner bobbins', 'swatch', BOBBINS, { when: s => open(s) || covered(s) && /radiator|tv/.test(s.puCover) }),
+    G('poles', 'Pole pieces', 'chips', [{ id: 'screws-and-slugs', name: 'Screws & slugs' }, { id: 'screws', name: 'Screws in both rows' }, { id: 'hex-bolts', name: 'Hex bolts' }, { id: 'rails', name: 'Rails', when: open }, { id: 'none', name: 'None (solid cover)', when: s => passive(s) && s.puCover === 'covered' }], { when: s => passive(s) && s.puCover !== 'mesh' }),
+    G('poleCol', 'Pole finish', 'chips', [...L('Nickel #c9c4b8; Black #1b1b1d'), ...L('Gold #d1a344; Burnt Chrome #4a3f86', { when: s => s.poles !== 'rails' })], { when: s => passive(s) && s.puCover !== 'mesh' && s.poles !== 'none' }),
+    G('puSolid', 'Humbucker cover', 'swatch', 'Black #17171a; Black Chrome #34343a; Gold #dcb765; Nickel #cdc8bd', { when: s => !passive(s) && hum(s) }),
+    G('puSingle', 'Single-coil covers', 'swatch', SINGLES, { when: solo, def: 'black' }),
+    G('rods', 'Single-coil poles', 'chips', 'Magnet rods; Rails', { when: solo }),
+    G('aged', 'Pickup ageing', 'chips', 'New; Aged', { when: s => ['puMetal', 'bobOut', 'bobIn', 'puSingle'].some(id => visible(GROUPS.find(g => g.id === id), s) && opt(s, id)?.age), hint: 'Worn plating and yellowed plastic.' }),
+    G('mount', 'Mounting', 'chips', 'Direct Mount; Black Rings #17171a; Cream Rings #e9d9ae'),
     G('controls', 'Number of knobs', 'chips', [['1', '1 knob', 1], ['2', '2 knobs', 2], ['2s', '2 knobs, one stacked', 2], ['3', '3 knobs', 3], ['4', '4 knobs', 4]].map(([id, name, k]) => ({ id, name, k })), { def: '2' }),
     G('knob', 'Knob style', 'chips', 'Metal; Metal, Abalone Top; Metal, White Pearl Top; Black Plastic #17171a; White Plastic #f0eee8; Cream Plastic #ead9ae; Tamarind Wood #8a5a34; Ebony #1d1817'),
-    G('switch', 'Pickup selector', 'chips', '5-Way Blade; Slim-line 5-Way; 3-Way Toggle; None'),
+    G('switch', 'Pickup selector', 'chips', '5-Way Blade; 3-Way Toggle; None'),
     G('tipCol', 'Selector cap', 'chips', 'Black #121214; White #f0eee8; Cream #ead9ae; Match Hardware', { when: s => s.switch !== 'none' }),
     G('mini', 'Extra switches', 'chips', [['none', 'None', 0], ['one', 'One mini switch', 1], ['two', 'Two mini switches', 2], ['kill', 'LED kill switch', 1]].map(([id, name, k]) => ({ id, name, k }))),
-    G('jack', 'Output jack', 'chips', 'Angled, on the back; Side; Front (flush)'),
+    G('jack', 'Output jack', 'chips', 'Angled, on the back; Side'),
   ]],
   ['Hardware', [
     G('hw', 'Hardware colour', 'swatch', HW),
@@ -225,7 +240,6 @@ export const SECTIONS = [
     G('cover', 'Rear cavity cover', 'chips', [...L('Black'), { id: 'match-body', name: 'Matched grain (cut from the body)' }, ...L('Ebony; Purpleheart; Zebrawood; Roasted Flamed Maple')]),
     G('tremCover', 'Tremolo cover', 'chips', [...L('Black'), { id: 'match-body', name: 'Matched grain (cut from the body)' }, ...L('Ebony; Purpleheart; Roasted Flamed Maple; None')], { when: s => !!BRIDGES.find(b => b.id === s.bridge)?.arm }),
     G('guard', 'Pickguard', 'chips', 'None; Black Multi-Layer #17171a; Black Satin #242428; White #f2f0ea; White Pearloid #dfe2e2; Cream #ead9ae; Red Tortoise #7a2414; Mirror Gold #e0b850'),
-    G('strap', 'Strap buttons', 'chips', 'Standard; Dunlop Straplocks'),
   ]],
 ];
 export const GROUPS = SECTIONS.flatMap(s => s[1]);
@@ -240,7 +254,7 @@ export function normalise(input) {
   for (const g of GROUPS) {
     if (g.ui === 'range') { const v = +s[g.id]; s[g.id] = v >= g.min && v <= g.max ? v : g.def; }
     else if (g.ui === 'color') { if (!/^#[0-9a-f]{6}$/i.test(s[g.id])) s[g.id] = g.def; }
-    else { const o = optsFor(g, s); if (!o.some(x => x.id === s[g.id])) s[g.id] = (o.find(x => x.id === g.def) || o[0]).id; }
+    else { const o = optsFor(g, s); if (!o.some(x => x.id === s[g.id])) s[g.id] = (o.find(x => x.id === g.def) || o[0] || g.opts[0]).id; }
   }
   return s;
 }
@@ -254,7 +268,7 @@ const NOTCH = { boden: 52, salen: 43 };                                       //
 export function geometry(s) {
   const n = +s.strings, sc = opt(s, s.scaleType === 'fixed' ? 'fixed' : 'multi'), b = sc.b * 25.4, t = sc.t * 25.4, avg = (b + t) / 2, bridge = opt(s, 'bridge');
   const dy = Math.min(14, Math.max(4, NOTCH[s.shape] - bridge.tail));          // mean saddle line: as far back as the tuners allow
-  const m = 2 ** (-(+s.perp) / 12), Ym = dy - avg * m;
+  const m = 2 ** (-9 / 12), Ym = dy - avg * m;                                  // the 9th fret is the straight one
   const nutHalf = (n - 1) * 3.6, bridgeHalf = (n - 1) * 5.25;                  // outer strings, half spacing
   const fretY = (f, u) => Ym + (b + (t - b) * u) * (m - 2 ** (-f / 12));        // u: 0 bass string, 1 treble string
   const saddleY = u => Ym + (b + (t - b) * u) * m;

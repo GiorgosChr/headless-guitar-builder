@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WOODS, TINTS } from './data.js';
 import { PHOTOS } from './wood-photos.js';
-import { bake, lru, getBakeRenderer } from './bake.js';
+import { bake, lru, toCanvas, getBakeRenderer } from './bake.js';
 
 const FIGS = ['none', 'quilt', 'birdseye', 'burl', 'buckeye', 'spalt', 'snake', 'lace'];
 const CUTS = { flat: [48, 130, .055, 2], side: [160, 130, .055, 2], rift: [-70, 95, .05, 2], quarter: [-420, 40, .02, 2] };   // pith x, pith depth, taper, wobble (mm)
@@ -57,6 +57,16 @@ vec4 wEye(vec2 p, float cell, float dens, vec2 size, int s){
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 c = ivec2(i) + ivec2(x, y); vec3 h = wR(c, s), g = wR(c, s + 1); if (g.x > dens) continue; vec2 d = (p - vec2(c) - .1 - .8 * h.xy) * cell / mix(size.x, size.y, h.z * h.z); float l = length(d); if (l < r.w) r = vec4(d, g.y, l); }
   return r;
 }
+// Quilt: cushions lapping over each other like roof tiles. x = height on the one on top (-1 at its lower edge .. 1), y = mm inside its edge, z = mm to the edge of the nearest one lying over it, w = its dome
+vec4 wQuilt(vec2 p, int s){
+  vec2 cell = vec2(22., 9.), i = floor(p / cell); vec4 r = vec4(.4, 9., 9., 0.); float top = -1e5;
+  for (int k = 0; k < 50; k++) {
+    int n = k % 25; ivec2 c = ivec2(i) + ivec2(n % 5 - 2, n / 5 - 2); vec3 h = wR(c, s), g = wR(c, s + 1); vec2 o = (vec2(c) + .15 + .7 * h.xy) * cell, a = vec2(mix(15., 42., g.x * g.x), mix(8., 14., g.y)), d = (p - o) / a;
+    d.y += d.x * d.x * .22 + d.x * (h.z - .5) * .9; float l = pow(pow(abs(d.x), 2.4) + pow(abs(d.y), 2.4), .4167), order = o.y + g.z * 9.;
+    if (k < 25) { if (l < 1. && order > top) { top = order; r = vec4(d.y, (1. - l) * a.y, 9., 1. - l * l); } } else if (l >= 1. && order > top) r.z = min(r.z, (l - 1.) * a.y);
+  }
+  return r;
+}
 vec3 wPhoto(int slot, vec2 uv, vec2 dx, vec2 dy){ return slot == 0 ? textureGrad(woodTex0, uv, dx, dy).rgb : slot == 1 ? textureGrad(woodTex1, uv, dx, dy).rgb : slot == 2 ? textureGrad(woodTex2, uv, dx, dy).rgb : textureGrad(woodTex3, uv, dx, dy).rgb; }
 
 // Lighter (k > 0, levelling off below white) or darker (k < 0): shaded fibres look warmer, never greyer
@@ -82,7 +92,8 @@ void wood(int slot, vec3 p, float amount, out vec3 albedo, out vec3 normal, out 
   vec4 eye = vec4(9.);
   if (fig == 2) { float q = smoothstep(-.35, .5, wG(vec2(f, y) / 34., s + 30)); eye = wEye(vec2(f, y * .85) / fs, 5.4, .1 + .8 * q, vec2(.7, 1.9), s + 31); float k = exp(-eye.w * eye.w * .55); dr -= k * 1.6; f += eye.x * k * .35; }
   vec3 h0 = wN(vec2(f * 2.3, y * .045), s + 2), h1 = wN(vec2(f * 5.1, y * .11), s + 3), h2 = wN(vec2(f * .62, y * .014), s + 4);   // fibres
-  float fib = h0.x * .5 + h1.x * .34 + h2.x * .3;
+  float fib = h0.x * .5 + h1.x * .34 + h2.x * .3; vec4 quilt;
+  if (fig == 1) { vec2 q = vec2(f, y + fib * .15) / fs; quilt = wQuilt(q + vec2(wG(q / 31., s + 30) * 13., wG(q / 24., s + 31) * 9. + wG(q / vec2(11., 5.), s + 32) * 1.6), s + 33); dr += quilt.w * 2.6 * fa; }
   // growth rings: a fluted, bumpy trunk around a wandering pith. Where the face runs almost parallel to a ring, its bumps draw the cathedral arches
   float u = p.x + p.z * .5, yj = y + (h0.y + h2.y) * K.z * 14., ax = p.x - cut.x - J.z * y + w0.y * cut.w * 2.;
   float dz = cut.y - p.z + cut.z * yj + cut.w * (wG(vec2(u / 74., y / 300.), s + 5) * 3.6 + wG(vec2(u / 25., yj / 115.), s + 6) * 1.1 + wG(vec2(p.x / 8., yj / 38.), s + 7) * .3), r = sqrt(ax * ax + dz * dz) + dr;
@@ -112,14 +123,13 @@ void wood(int slot, vec3 p, float amount, out vec3 albedo, out vec3 normal, out 
     float m = a.z * (.35 + .8 * smoothstep(-.45, .4, wG(vec2(f / 75., y / 48.), s + 19))), v = (a.x + .7 * a.x * a.y) * m * .8 + (b.x + .7 * b.x * b.y) * b.z * .42; v = (v + .6 * v * v - .3) / sqrt(.55 + .45 * v * v);          // thin light lines on a wider dark ground
     col = wShade(col, fl * v * .17); tilt.y += fl * (a.y * m + b.y * b.z * .5) * .16;
   }
-  if (fig == 1) {                                                // quilt: silky folds of every size, much wider than high, each lapping over the next
-    vec2 q = vec2(f, y + fib * .15) / fs; q = (q + vec2(wG(q / 31., s + 30), wG(q / 24., s + 31)) * vec2(13., 9.) + vec2(0., wG(q / vec2(11., 5.), s + 32) * 1.8)) / vec2(22., 10.); vec2 i = floor(q); vec3 b = vec3(0., -9., -9.);   // b: offset from the top fold, its height, height of the next
-    for (int k = 0; k < 9; k++) { vec2 c = i + vec2(k % 3 - 1, k / 3 - 1); vec3 h = wR(ivec2(c), s + 33); vec2 d = q - c - .05 - .9 * h.xy; d.y += d.x * (h.z - .5) * .8; float z = .6 * fract(h.z * 7.) - dot(d, d); if (z > b.y) b = vec3(d.y, z, b.y); else b.z = max(b.z, z); }
-    float edge = b.y - b.z, v = b.x * 1.25 / sqrt(1. + b.x * b.x * 1.6) * smoothstep(-.03, .42, edge) + .75 * wG(q * vec2(.7, 1.2) + 9., s + 34) + .4 * wG(q * vec2(1.5, 2.4) + 3., s + 35);          // like crumpled silk: soft billows, thin light crests
-    col = wShade(col, fa * (v * .19 + .13 * exp(-edge * edge * 420.) * (.4 + .6 * smoothstep(-.4, .4, wG(q * .9 + 5., s + 36))))); tilt.y += fa * v * .15;
+  if (fig == 1) {                                                // quilt: every cushion turns from light to deep amber towards its lower edge, a thin light line parts it from the next
+    float low = smoothstep(.5, -.7, quilt.x) * (1. - smoothstep(.8, 7.5, quilt.y)) * smoothstep(-.5, 1.3, quilt.y), k = .8 + .5 * wG(vec2(f / 34., y / 17.), s + 34), v = .3 - 1.25 * low + (.42 * exp(-quilt.z * quilt.z * 1.6) + .25 * exp(-quilt.y * quilt.y * 5.)) * (1. - low);
+    vec3 a = wWave(vec2(f, y) / fs, 5.2, vec2(24., 8.), s + 36); v += a.x * a.z * .13 + wG(vec2(f, y) / fs / vec2(18., 6.), s + 35) * .3; v *= k;
+    col = mix(wShade(col, fa * v * .2), C.rgb, fa * clamp(-v * .6, 0., .75)); tilt.y += fa * v * .13;
   } else if (fig == 2) {                                         // birdseye: small buds, pointed below, with a brown lower lip
     float d = eye.w / (1. + .45 * exp(-7. * eye.x * eye.x) * step(eye.y, 0.)), on = fa * (.5 + .7 * fract(eye.z * 13.)), lip = exp(-(d - .8) * (d - .8) * 14.) * (.55 - .45 * eye.y / max(eye.w, .2)), pip = exp(-d * d * 10.);
-    col = mix(wShade(col, on * exp(-(d - 1.7) * (d - 1.7) * 3.) * .08), B.rgb * .62, clamp(on * (lip * .85 + pip * .6), 0., 1.)); tilt += fa * eye.xy * exp(-d * d * 1.4) * .24;
+    col = mix(wShade(col, on * exp(-(d - 1.7) * (d - 1.7) * 3.) * .08), B.rgb * .62, clamp(on * (lip * .55 + pip * .7), 0., 1.)); tilt += fa * eye.xy * exp(-d * d * 1.4) * .07;
   } else if (fig == 3 || fig == 4) {                             // burl: clusters of buds in swirling grain; buckeye adds blue-grey stain with dark edges
     vec2 q = vec2(f, y) / fs, w = vec2(wF(q / 31., s + 30), wF(q / 31. + 7.7, s + 33)) * 19., g = q + w + vec2(wG(q / 7.5, s + 36), wG(q / 7.5 + 3.3, s + 37)) * 3.2; float clump = smoothstep(-.12, .3, wF(q / 31. + 1.7, s + 38)); q += w * .25;
     vec4 e = wEye(q, 7.6, .05 + .85 * clump, vec2(.5, 3.4), s + 41), e2 = wEye(q + 2.6, 3.1, .02 + .7 * clump, vec2(.3, 1.1), s + 43); if (e2.w < e.w) e = e2;
@@ -188,28 +198,22 @@ const MODES = { black: 1, baked: 2, 'black-denim': 3, 'painted-white': 4 };
 const COATS = { raw: [0, {}], oil: [.7, { clearcoat: .15, clearcoatRoughness: .5 }], satin: [.8, { clearcoat: .5, clearcoatRoughness: .36, specularIntensity: .5 }], gloss: [1, { clearcoat: 1, clearcoatRoughness: .04, specularIntensity: .22 }] };
 
 // Material for wooden parts. spec: a WOODS id, or a NECKS option ({ wood, stripes }).
-// o: { region: [x0, Y0, w, h] in mm, finish: 'raw' | 'oil' | 'satin' | 'gloss', treat?: fretboard treatment id, tint?: '#hex' stain, half?: half width the stripes refer to, ppm? }
+// o: { region: [x0, Y0, w, h] in mm, finish: 'raw' | 'oil' | 'satin' | 'gloss', treat?: fretboard treatment id, tint?: '#hex' stain, half?: half width the stripes refer to, ppm?, shift?: mm across the board: 62 cathedral grain, 200 straight grain }
 // The geometry's uv must be the planar position in mm (u = x, v = Y). Cached: never dispose it.
 const cache = lru(24);
-export function woodMaterial(spec, { region = [-60, -330, 120, 1300], finish = 'satin', treat = 'none', tint, half = 34, ppm = 6 } = {}) {
+export function woodMaterial(spec, { region = [-60, -330, 120, 1300], finish = 'satin', treat = 'none', tint, half = 34, ppm = 6, shift = 62 } = {}) {
   const { wood: id, stripes = [] } = typeof spec === 'string' ? { wood: spec } : spec;
   // evicted entries may still be on screen, so they are left to the garbage collector instead of being disposed
-  return cache(JSON.stringify([id, stripes, region, finish, treat, tint, half, ppm]), () => {
+  return cache(JSON.stringify([id, stripes, region, finish, treat, tint, half, ppm, shift]), () => {
     const dyed = MODES[treat] ? null : tint || TINTS.find(t => t.id === treat)?.c[0], [coat, look] = COATS[finish];
-    const b = bake({ region, ppm, key: 'wood part', frag: PART_GLSL, uniforms: { ...woodUniforms([id, ...stripes.map(s => s[0])]), halfW: half, shift: photos[id] || stripes.length ? 0 : 62, lit: 0, coat, mode: MODES[treat] || 0, dye: dyed ? new THREE.Vector4(...lin(dyed).toArray(), .93) : new THREE.Vector4(0, 0, 0, 0), lam: [0, 1, 2].map(i => stripes[i] ? new THREE.Vector4(stripes[i][1], stripes[i][2], 1, 0) : new THREE.Vector4()) } });
+    const b = bake({ region, ppm, key: 'wood part', frag: PART_GLSL, uniforms: { ...woodUniforms([id, ...stripes.map(s => s[0])]), halfW: half, shift: photos[id] ? 0 : shift, lit: 0, coat, mode: MODES[treat] || 0, dye: dyed ? new THREE.Vector4(...lin(dyed).toArray(), .93) : new THREE.Vector4(0, 0, 0, 0), lam: [0, 1, 2].map(i => stripes[i] ? new THREE.Vector4(stripes[i][1], stripes[i][2], 1, 0) : new THREE.Vector4()) } });
     for (const t of [b.color, b.normal, b.orm]) { t.repeat.set(1 / region[2], 1 / region[3]); t.offset.set(-region[0] / region[2], -region[1] / region[3]); }
     return { m: new THREE.MeshPhysicalMaterial({ name: 'wood ' + id, map: b.color, normalMap: b.normal, roughnessMap: b.orm, ...look }) };
   }).m;
 }
 
 // Canvas thumbnail for an option ({ wood | id, stripes? })
-const thumbs = new Map(), TW = 168, TH = 112;
 export function woodSwatch(o) {
-  const id = o.wood || o.id, key = id + JSON.stringify(o.stripes || ''), c = document.createElement('canvas'); c.width = TW; c.height = TH;
-  if (!thumbs.has(key)) {
-    const stripes = o.stripes || [], b = bake({ region: stripes.length || photos[id] && id.includes('stripe') ? [-33, 420, 66, 44] : [6, -70, 78, 52], ppm: TW / 78, key: 'wood part', frag: PART_GLSL, uniforms: { ...woodUniforms([id, ...stripes.map(s => s[0])]), halfW: 26, shift: 0, lit: 1, coat: .6, mode: 0, dye: new THREE.Vector4(0, 0, 0, 0), lam: [0, 1, 2].map(i => stripes[i] ? new THREE.Vector4(stripes[i][1], stripes[i][2], 1, 0) : new THREE.Vector4()) } });
-    const w = b.rt.width, h = b.rt.height, d = new Uint8ClampedArray(w * h * 4), t = document.createElement('canvas'); getBakeRenderer().readRenderTargetPixels(b.rt, 0, 0, w, h, d); b.dispose();
-    t.width = w; t.height = h; t.getContext('2d').putImageData(new ImageData(d, w, h), 0, 0); thumbs.set(key, t);
-  }
-  const g = c.getContext('2d'); g.scale(1, -1); g.drawImage(thumbs.get(key), 0, -TH, TW, TH); return c;
+  const id = o.wood || o.id, stripes = o.stripes || [];
+  return toCanvas(bake({ region: stripes.length || photos[id] && id.includes('stripe') ? [-33, 420, 66, 44] : [6, -70, 78, 52], ppm: 168 / 78, key: 'wood part', frag: PART_GLSL, uniforms: { ...woodUniforms([id, ...stripes.map(s => s[0])]), halfW: 26, shift: 0, lit: 1, coat: .6, mode: 0, dye: new THREE.Vector4(0, 0, 0, 0), lam: [0, 1, 2].map(i => stripes[i] ? new THREE.Vector4(stripes[i][1], stripes[i][2], 1, 0) : new THREE.Vector4()) } }));
 }

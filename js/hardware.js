@@ -4,9 +4,9 @@ import { bake } from './bake.js';
 import { bodySurface } from './surface.js';
 import { woodMaterial } from './woods.js';
 import { metal, plastic, cavity } from './materials.js';
-import { slab, rect, circle, slot, box, lathe, knurled, tube, bend, spring, loft, warp, place, batch, rounded, remap } from './parts.js';
+import { slab, rect, circle, slot, box, lathe, knurled, tube, bend, spring, loft, warp, place, batch, rounded, remap, refine, drill, inside } from './parts.js';
 import { bodyMaterials } from './finish.js';
-export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'perp', 'fixed', 'nut', 'tip', 'joint', 'hw', 'bridge', 'hpiece', 'tremCover', 'strap'];
+export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover'];
 const { PI, sin, cos, sqrt, abs, min, max, hypot } = Math, UP = PI / 2, TAIL = { rx: UP }, NOSE = { rx: -UP };   // turn a part's +Z axis to -Y or +Y
 const lerp = (a, b, t) => a + (b - a) * t, clamp = v => min(1, max(0, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), end = (y, a, b) => sqrt(1 - clamp((y - a) / (b - a)) ** 2);   // 1 up to a, then a quarter circle down to 0 at b
@@ -183,7 +183,7 @@ const BUILD = {
 function headpiece(b, s, L) {
   const H = L.head, half = L.nut.half - .3, mat = metal(s.hw, finish(s.hw)), steel = metal('steel', 'polished'), black = metal('black', 'satin'), xs = L.strings.map(t => t.nut[0]), gap = xs[1] - xs[0], zs = max(...L.strings.map(t => t.nut[2])), ky = H.style === 'kyber', hip = s.hpiece === 'hipshot-headpiece', k = H.k;
   // y counts from the front of the lock; at() places a part, wide() shears one that runs under all strings
-  const Y0 = ky ? H.base : L.nut.Y + (hip ? 5.4 : 9), at = (x, y, z, o) => place(x, Y0 + k * x + y, z, o), wide = z => { const m = new THREE.Matrix4().makeTranslation(0, Y0, z); m.elements[1] = k; return m; }, bar = (x0, x1, y0, y1, r = .4) => [[x0, y0, r], [x1, y0, r], [x1, y1, r], [x0, y1, r]];
+  const Y0 = H.base, at = (x, y, z, o) => place(x, Y0 + k * x + y, z, o), wide = z => { const m = new THREE.Matrix4().makeTranslation(0, Y0, z); m.elements[1] = k; return m; }, bar = (x0, x1, y0, y1, r = .4) => [[x0, y0, r], [x1, y0, r], [x1, y1, r], [x0, y1, r]];
   const groove = (y0, y1) => { const w = [-half, ...L.strings.flatMap((t, i) => { const g = max(.55, t.d / 2 + .2); return [xs[i] - g, xs[i] + g]; }), half]; return w.flatMap((x, i) => i % 2 ? [] : [[x, w[i + 1], y0, y1]]); };       // the ribs between string grooves
   let to = 15, sink = .5, dip = .3;
   if (ky) {                                                                                      // bevelled block with ringed screws, ball-end holes behind the outer strings, bright bevel at the back
@@ -195,16 +195,19 @@ function headpiece(b, s, L) {
       b.add(cavity(), slab(abs(i - mid) >= mid - 1.1 ? circle(2.35, x, 12.5, 28) : bar(x - .55, x + .55, 10.4, 15.6, 0), .03, { bevel: 0 }), wide(top)); b.add(cavity(), slab(bar(x - .5, x + .5, -.05, 2.6, 0), .05, { bevel: 0 }), at(0, 0, 0).setPosition(0, Y0 + k * x, top - 2.75));
     });
   } else if (hip) {                                                                              // Hipshot 4HH600SP: 25.4 mm long, 12.7 mm high, open grooves 5.9 mm above its base, clamping screws 17.5 mm and mounting screws 8.7 mm from the front
-    const z0 = zs - .6 - 5.9, floor = z0 + 5.9, top = z0 + 12.7; to = 25.4; sink = .4; dip = .2;
+    const z0 = zs - 6.5, floor = z0 + 5.9, top = z0 + 12.7; to = 25.4; sink = .4; dip = .2;
     b.add(mat, slab(bar(-half, half, 0, to, 2.4).map((q, i) => i < 2 ? [q[0], q[1], .3] : q), 5.9, { bevel: [.3, 0] }), wide(z0));
     for (const [a, c, y0, y1] of groove(0, to)) b.add(mat, profile([[y0, floor, 0], [y1, floor, 0], [y1, top, 3.6], [y0, top, .4]], c - a, { bevel: .25 }), wide(0).multiply(place((a + c) / 2, 0, 0)));
     for (const x of xs) { b.screw(black, at(x, 17.5, top + .7), 2.55, 'hex', 'set', .7); }
     for (const i of [0, (xs.length >> 1) - 1, xs.length - 2]) { const x = (xs[i] + xs[i + 1]) / 2; b.add(cavity(), slab(circle(min(2.6, gap / 2 - .7), x, 8.7, 32), .04, { bevel: 0 }), wide(top)); b.screw(black, at(x, 8.7, top + .06), min(2.2, gap / 2 - 1), 'phillips', 'csk', .02); }
-  } else if (s.hpiece === 'egs-style-string-locks') {                                           // two staggered rows of set screws, castellated far edge
-    to = 18; const z0 = 3, top = zs + 3, far = i => i % 2 === 0, w = [-half, ...xs, half];
-    b.add(mat, slab(bar(-half, half, 0, to - 2, 1.6), top - z0, { bevel: [.2, .8], corner: .9 }), wide(z0));
-    for (let i = 0; i <= xs.length; i++) { const a = w[i] + (i ? 1.5 : 0), c = w[i + 1] - (i < xs.length ? 1.5 : 0); if (c - a > .8) b.add(mat, slab(bar(a, c, to - 3, to, .5), top - z0 - 1, { bevel: [.2, .4], corner: .45 }), wide(z0)); }
-    xs.forEach((x, i) => { b.screw(steel, at(x, far(i) ? 11.4 : 4.4, top + .9), 3.1, 'hex', 'set', .9); if (i) { const m = (x + xs[i - 1]) / 2, e = far(i) ? 1.9 : -1.9; b.add(cavity(), slab([[m - e - .2, 1], [m - e + .2, 1], [m + e + .2, to - 3.2], [m + e - .2, to - 3.2]], .06, { bevel: 0, corner: 0 }), wide(top)); } });
+  } else if (s.hpiece === 'egs-style-string-locks') {                                           // two staggered rows of set screws with a rib tapering away from each, castellated far edge
+    to = 18.4; const z0 = H.style === 'wave' ? H.face : 3, top = zs + 2.6, w = [-half, ...xs, half], R = min(3.75, gap / 2 - .1), shiny = metal('nickel', 'satin');
+    b.add(mat, slab([[-half + 1.6, .2, 1.4], [half - 1.6, .2, 1.4], [half, 3, 2], [half, 15.6, .8], [-half, 15.6, .8], [-half, 3, 2]], top - z0, { bevel: [.2, 1], corner: .9, seg: 4 }), wide(z0));
+    for (let i = 0; i <= xs.length; i++) { const a = w[i] + (i ? 1.5 : 0), c = w[i + 1] - (i < xs.length ? 1.5 : 0); if (c - a > .8) b.add(mat, slab(bar(a, c, 15, to, .5), top - z0 - 1.2, { bevel: [.2, .4], corner: .45 }), wide(z0)); }
+    xs.forEach((x, i) => {
+      const y = i % 2 ? 4.7 : 11.2, y1 = i % 2 ? 13.9 : 1.9, r = 1.15, f = i % 2 ? 1 : -1, a = Math.asin((R - r) / abs(y1 - y)), arc = (cy, q, from, to) => Array.from({ length: 13 }, (_, j) => { const t = from + (to - from) * j / 12; return [q * cos(t), cy + f * q * sin(t)]; });
+      b.add(mat, slab([...arc(y, R, a, -PI - a), ...arc(y1, r, PI - a, a)], .55, { bevel: [0, .4], corner: .4 }), at(x, 0, top - .02)); b.add(cavity(), lathe([[3.05, 0], [2.5, .02]], 40), at(x, y, top + .54)); b.screw(shiny, at(x, y, top + 1), 2.85, 'hex', 'set', .5);
+    });
   } else for (const x of xs) { const w = min(3.2, gap / 2 - .25), top = zs + 2.4; b.add(mat, slab(mirrorX([[w, 0, .6], [w, 12.6, 1.4], [1.8, 15, 1.4]]), top - 3, { bevel: [.2, .6], corner: .65 }), at(x, 0, 3)); b.screw(steel, at(x, 9.8, top + .8), 2.4, 'hex', 'set', .8); }
   if (!hip && !ky) for (const t of L.strings) b.add(cavity(), disc(t.d / 2 + .5), at(t.nut[0], -.04, t.nut[2] - .3, TAIL));
   return t => { const [x, , z] = t.nut; return [[x, Y0 + k * x + to + (ky ? -6 : hip ? .6 : 1.6 + t.i % 3 * .25), z - sink], [x, Y0 + k * x, z - dip]]; };
@@ -221,13 +224,23 @@ function neckBolts(b, C) {
   }
 }
 function strapButtons(b, C) {
-  const lock = C.s.strap !== 'standard';
   for (const q of C.L.strapButtons) {
     const x = -sin(q.angle), y = cos(q.angle), m = q.back ? onBack(C.surf, q.x, q.Y) : new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(y, -x, 0), new THREE.Vector3(x, y, 0)).setPosition(q.x - x * .8, q.Y - y * .8, -21);
     b.add(plastic('#17171a', { gloss: .05 }), lathe([[0, 0], [7.2, 0], [7.2, 2], [0, 2]], 36, .5), m);
-    b.add(C.bright, lathe(lock ? [[5.4, 2], [5.4, 3], [4.4, 4, .8], [4.4, 8, 1], [7, 9.6, .5], [7, 11.8, .6], [4.2, 12, .4], [4.2, 5], [0, 5]] : [[5.8, 2], [5.8, 3], [3.8, 4.8, 1.5], [3.8, 8.6, 1.5], [7, 10.6, .8], [7, 12, .8], [5.6, 13, 1], [0, 13]], 40), m);
-    b.screw(C.steel, m.clone().multiply(place(0, 0, lock ? 6.6 : 14.2)), lock ? 3 : 3.4, 'phillips', 'button', 1.2);
+    b.add(C.bright, lathe([[5.8, 2], [5.8, 3], [3.8, 4.8, 1.5], [3.8, 8.6, 1.5], [7, 10.6, .8], [7, 12, .8], [5.6, 13, 1], [0, 13]], 40), m);
+    b.screw(C.steel, m.clone().multiply(place(0, 0, 14.2)), 3.4, 'phillips', 'button', 1.2);
   }
+}
+
+// ---- truss rod: spoke wheel, 1/2" across, on the end of the rod between the fretboard and the neck pickup ----
+const WHEEL = { r: 6.35, len: 7, hole: 1.3, z: -1 }, wheelY = L => L.endAt(0) - abs(L.endAt(1) - L.endAt(0)) * WHEEL.r - .8 - WHEEL.len;      // Y: its end next to the pickup
+function trussWheel(b, C) {
+  const { r, len, hole, z } = WHEEL, black = metal('black', 'satin'), M = place(0, wheelY(C.L), z, NOSE), add = (mat, g, m) => b.add(mat, g, m ? M.clone().multiply(m) : M);
+  const next = (x, y, h) => { const a = Math.round(Math.atan2(y, x) * 4 / PI) * PI / 4; return { a, t: y * cos(a) - x * sin(a), h: h - len / 2 }; }, on = (x, y) => hypot(x, y) > r - .1;      // the nearest of the eight holes
+  const g = refine(lathe([[0, 0], [r, 0, .7], [r, len, .7], [0, len]], 64), (p, q) => { const l = hypot(...p.map((v, i) => v - q[i])), m = next(...p.map((v, i) => (v + q[i]) / 2)); return l > .4 && on(...p) && on(...q) && hypot(m.t, m.h) < hole + l / 2 + .3; });
+  add(black, drill(g, (x, y, h) => { const n = next(x, y, h), d = hypot(n.t, n.h), k = hole / (d || 1), t = n.t * k, R = sqrt(r * r - t * t); return on(x, y) && d < hole ? [R * cos(n.a) - t * sin(n.a), R * sin(n.a) + t * cos(n.a), len / 2 + n.h * k] : null; }));
+  for (let i = 0; i < 8; i++) { const a = i * PI / 4, u = new THREE.Vector3(cos(a), sin(a), 0), v = new THREE.Vector3(-sin(a), cos(a), 0); add(black, inside(lathe([[hole, r - 2.6], [hole, r - .12]], 24)), new THREE.Matrix4().makeBasis(v, new THREE.Vector3(0, 0, 1), u).setPosition(0, 0, len / 2)); }
+  add(cavity(), lathe([[r - 2.5, .5], [r - 2.5, len - .5]], 32)); add(C.steel, lathe([[0, -.9], [2.3, -.9, .4], [2.3, .2]], 32)); add(C.steel, lathe([[2.9, len - .2], [2.9, len + 5]], 32));
 }
 
 export function build(s, L, surf) {
@@ -235,6 +248,7 @@ export function build(s, L, surf) {
   if (L.bridge.arm) tremBack(b, C);
   neckBolts(b, C);
   strapButtons(b, C);
+  if (s.truss === 'wheel') trussWheel(b, C);
   const strings = batch(); for (const t of L.strings) addString(strings, t, [...before(t), t.nut, ...after(C.P[t.i])]);
   const g = strings.into(new THREE.Group()); g.children.forEach(m => { m.userData.noAO = true; });
   return b.into(g);
@@ -244,6 +258,7 @@ export function routes(s, L) {
   const { back } = bodySurface(s, L), holes = L.bolts.map(([x, Y]) => ({ side: 'back', name: 'neck bolt', outline: circle(BOLT, x, Y, 40), depth: L.BODY_T + back(x, Y) + 3 }));
   // neck pocket: the body is open beside the neck where the tongue is narrower, so the side of the neck shows
   if (s.joint !== 'neck-through') { const h = Y => L.halfAt(Y), y0 = L.end + 8; holes.push({ side: 'top', painted: true, depth: 16.05, outline: [[1 - h(y0), y0], [h(y0) - 1, y0], [h(189) - 1, 189], [h(189) + 9, 189], [h(230) + 9, 285], [-h(285) - .8, 285], [-h(245) - .8, 244.5], [1 - h(244), 244.5]] }); }
+  if (s.truss === 'wheel') { const y0 = wheelY(L) - 1.6, y1 = L.endAt(0) + 2; holes.push({ side: 'top', name: 'truss rod', outline: rect(17, y1 - y0, 3, 0, (y0 + y1) / 2), depth: 13 }); }      // reaches a little under the neck, whose end closes it
   if (!L.bridge.arm) return holes;
   const { X, plate } = well(L), top = (o, depth) => holes.push({ side: 'top', name: 'tremolo', open: true, outline: rounded(o, .3).map(q => [q.x, q.y - L.g.dy + L.g.slope * q.x]), depth });
   holes.push({ side: 'back', name: 'tremolo', outline: rounded(plate(0, 4), .3).map(q => [q.x, q.y]), depth: s.tremCover === 'none' ? 26 : 2.2 }); top(rect(2 * X + 9, 15.5, 2, 0, -13.9), 15);
