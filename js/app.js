@@ -1,5 +1,5 @@
 // Page: option panel, camera buttons, history, front/back stills, picture export and the build sheet.
-import { SECTIONS, GROUPS, WOODS, visible, defaults, normalise, encode, decode, specs, opt, slug } from './data.js';
+import { SECTIONS, GROUPS, WOODS, visible, normalise, encode, decode, specs, opt, slug } from './data.js';
 import { createViewer } from './scene.js';
 import { createGuitar } from './guitar.js';
 import { loadWoods, woodSwatch } from './woods.js';
@@ -23,7 +23,7 @@ history.replaceState({ i: index }, '', url());
 addEventListener('popstate', e => { if (e.state) index = e.state.i; else history.replaceState({ i: last = ++index }, ''); S = decode(location.hash); saved = encode(S); arrows(); sync(); draw(); });
 $('#undo').onclick = () => { commit(); history.back(); };
 $('#redo').onclick = () => history.forward();
-$('#reset').onclick = () => { commit(); S = defaults(); sync(); draw(); if (encode(S) !== saved) { commit(); say('Build reset', ['Undo', () => history.back()]); } };
+$('#reset').onclick = () => { commit(); S = decode(''); sync(); draw(); if (encode(S) !== saved) { commit(); say('Build reset', ['Undo', () => history.back()]); } };
 
 function set(change, id) { S = normalise({ ...S, ...change }); sync(); draw(id); clearTimeout(timer); timer = setTimeout(commit, 350); }
 

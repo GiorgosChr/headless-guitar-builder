@@ -259,8 +259,10 @@ export function normalise(input) {
   return s;
 }
 export const opt = (s, id) => GROUPS.find(g => g.id === id).opts.find(o => o.id === s[id]);
-export const encode = s => { const d = defaults(); return new URLSearchParams(GROUPS.filter(g => String(s[g.id]) !== String(d[g.id])).map(g => [g.id, s[g.id]])).toString(); };
-export const decode = h => normalise(Object.fromEntries([...new URLSearchParams(h.replace(/^#/, ''))].filter(([k]) => GROUPS.some(g => g.id === k))));
+// The build the site opens with, as a link. Links hold only what differs from each option's `def`: change this line, not a `def`, or links people have saved turn into other guitars
+const START = 'scaleType=fixed&fixed=26.5&body=poplar&pieces=1-piece&trans=translucent-purple&caliW=65&neckFin=tung-oil&overlay=top&headFin=painted-body-colour&inlay=staggered-offset-rings&pu=passive-humbuckers&controls=1&cover=match-body';
+export const encode = s => { const d = defaults(), q = new URLSearchParams(GROUPS.filter(g => String(s[g.id]) !== String(d[g.id])).map(g => [g.id, s[g.id]])).toString(); return q === START ? '' : q || 'shape=' + s.shape; };
+export const decode = h => normalise(Object.fromEntries([...new URLSearchParams(h.replace(/^#/, '') || START)].filter(([k]) => GROUPS.some(g => g.id === k))));
 export const specs = s => SECTIONS.map(([t, gs]) => [t, gs.filter(g => visible(g, s)).map(g => [g.label, g.ui === 'range' ? s[g.id] + ' mm' : g.ui === 'color' ? s[g.id] : opt(s, g.id).name])]);
 
 // ---- geometry seen from above (mm, y down towards the tail, 0 = a fixed line on the body, nut at negative y) ----

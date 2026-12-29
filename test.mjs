@@ -18,6 +18,7 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
   }
 }
 assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
+assert.equal(D.encode(D.decode('')), '', 'the starting build is a valid link, in the order encode writes');
 
 // ---- real scale lengths, square 9th fret, 12th fret halfway ----
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
@@ -50,6 +51,7 @@ export function overlaps(input) {
   });
 }
 const ids = id => D.GROUPS.find(g => g.id === id).opts.map(o => o.id), scales = [...ids('fixed').map(fixed => ({ scaleType: 'fixed', fixed })), ...ids('multi').map(multi => ({ scaleType: 'multi', multi }))];
+overlaps(D.decode(''));
 for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
   const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };
   overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), puCover: pick('puCover', 1), truss: pick('truss', 1), frets: pick('frets', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });

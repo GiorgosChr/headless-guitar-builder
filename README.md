@@ -8,6 +8,6 @@ A 3D custom guitar builder: spin, zoom and move along the guitar, change every o
 
 - Run it locally: `python3 -m http.server`, then open http://localhost:8000
 - Check it: `node test.mjs`
-- Add or change options: `js/data.js`
+- Add or change options, or the build it opens with (`START`): `js/data.js`
 
 Unofficial and not affiliated with any brand named in the options. [Credits](CREDITS.md)
