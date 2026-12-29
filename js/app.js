@@ -193,7 +193,7 @@ async function boot() {
 }
 
 // ---- buttons ----
-let dark = matchMedia('(prefers-color-scheme: dark)').matches;
+let dark = true;
 function theme() { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('#theme').textContent = dark ? 'Light' : 'Dark'; viewer?.setBackground(dark ? 'dark' : 'light'); }
 $('#theme').onclick = () => { dark = !dark; theme(); };
 $('#link').onclick = () => { commit(); navigator.clipboard.writeText(location.href).then(() => say('Link copied'), () => say('Copy the address from the address bar to share this build')); };
