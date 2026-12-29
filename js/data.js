@@ -189,7 +189,7 @@ export const SECTIONS = [
   ]],
   ['Neck', [
     G('neck', 'Neck wood', 'wood', NECKS, { def: '3-piece-maple-pinstriped-walnut-stripe' }),
-    G('profile', 'Neck profile', 'wood', [{ id: 'rounded-c', name: 'Rounded C' }, { id: 'rounded-d', name: 'Rounded D' }, { id: 'endurneck-style-trapezoidal', name: 'Asymmetric C (EndurNeck style)' }, { id: 'asymmetric-v', name: 'Asymmetric V' }].map(o => ({ ...o, section: true })), { def: 'endurneck-style-trapezoidal', hint: 'Cut across at the nut, bass side on the left. The asymmetric C leans the other way at the body (dashed).' }),
+    G('profile', 'Neck profile', 'wood', [{ id: 'rounded-c', name: 'Rounded C' }, { id: 'rounded-d', name: 'Rounded D' }, { id: 'endurneck-style-trapezoidal', name: 'EndurNeck style' }, { id: 'asymmetric-c', name: 'Asymmetric C' }, { id: 'asymmetric-v', name: 'Asymmetric V' }].map(o => ({ ...o, section: true })), { def: 'endurneck-style-trapezoidal', hint: 'Cut across at the nut, bass side on the left. Dashed: the same neck at the body.' }),
     G('neckFin', 'Back of neck finish', 'chips', 'Raw / Satin; Tung Oil; Clear Satin; Clear Gloss; Painted Gloss (body colour); Painted Satin (body colour)'),
     G('tip', 'Head shape', 'chips', 'Strandberg style; Mini Kyber style; Flush'),
     // the face of the head; `also` makes a choice visible at once: the top comes with the finish of the body, other woods without paint

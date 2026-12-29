@@ -10,7 +10,7 @@ GitHub Pages serves the root of `main`, so **a push to `main` publishes the site
 | --- | --- |
 | `node test.mjs` | Links, scale lengths, and overlapping parts in about 500 builds. 6 seconds, needs Node 22.15 or newer. Run it after every change. |
 | `node .claude/skills/look/shot.mjs '[{"view":"front"},{"s":"+top=koa","view":"body"}]'` | Pictures of any build from any side on one sheet. Look at them after every visible change. |
-| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,520 builds, 40 seconds). |
+| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,522 builds, 40 seconds). |
 | `node .claude/skills/look/page-test.mjs` | Uses the page like a visitor: links, dragging, touch, export. |
 | `python3 -m http.server` | Opens the site locally. Modules don't load from `file://`. |
 
@@ -29,7 +29,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 
 **The guitar**
 - The body blank is 1 or 2 pieces.
-- Four neck profiles: rounded C, rounded D, asymmetric C and asymmetric V. The asymmetric C works like Strandberg's EndurNeck, with a thumb flat that runs from the bass side at the nut to the treble side at the body. The ridge of the V stays on the bass side.
+- Five neck profiles: rounded C, rounded D, EndurNeck style, asymmetric C and asymmetric V. The last three follow the same slope, from the bass side at the nut to the treble side at the body, but they are different shapes: a thumb flat with two edges, a round belly and a ridge.
 - 22 or 24 frets. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
 - On a fixed scale the wood ends in a straight edge behind the bridge, like the Boden Essential; on a multiscale the edge is slanted. The tuner knobs hang behind the wood, never over it.
 - Strandberg's sculpted heel, with visible bolts on bolt-on necks.

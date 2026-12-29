@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (name, context, next) => name === 'three' ? { url: new URL('vendor/three/three.module.js', import.meta.url).href, shortCircuit: true } : name.startsWith('three/addons/') ? { url: new URL('vendor/three/addons/' + name.slice(13), import.meta.url).href, shortCircuit: true } : next(name, context) });
 globalThis.matchMedia = () => ({ matches: false });
-const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js');
+const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js'), neck = await import('./js/neck.js');
 
 // ---- options and links ----
 const d = D.defaults();
@@ -19,6 +19,11 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
 }
 assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
 assert.equal(D.encode(D.decode('')), '', 'the starting build is a valid link, in the order encode writes');
+
+// ---- neck profiles: the crest of the last three runs from the bass side at the nut to the treble side at the body, each in its own shape ----
+const cut = (id, k) => neck.profile(id, 25, 16, k).p, crest = (id, k) => cut(id, k).reduce((a, b) => b[1] > a[1] + 1e-9 ? b : a)[0], depth = (id, x) => { const p = cut(id, 0), i = p.findIndex(q => q[0] >= x), [a, b] = [p[i - 1], p[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+for (const { id } of D.GROUPS.find(g => g.id === 'profile').opts) id.startsWith('rounded') ? assert(Math.abs(crest(id, 0)) < 1 && Math.abs(crest(id, 1)) < 1, id) : assert(crest(id, 0) < -2 && crest(id, 1) > 2, id + ' does not follow the slope');
+for (const [a, b] of [['rounded-c', 'rounded-d'], ['rounded-c', 'asymmetric-c'], ['asymmetric-c', 'endurneck-style-trapezoidal'], ['asymmetric-c', 'asymmetric-v'], ['asymmetric-v', 'endurneck-style-trapezoidal']]) assert(Math.max(...[-20, -15, -10, 0, 10, 15, 20].map(x => Math.abs(depth(a, x) - depth(b, x)))) > 1, `${a} and ${b} look the same`);
 
 // ---- real scale lengths, square 9th fret, 12th fret halfway ----
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);

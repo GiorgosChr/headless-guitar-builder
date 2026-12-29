@@ -46,20 +46,24 @@ function cap(points, n) {
 
 // ---- shaft and head ----
 const WALL = 5, ARC = 9, FLAT = 60;
-const ROUND = { 'rounded-c': 2.25, 'rounded-d': 3.4 };                     // exponent of a superellipse: the higher, the flatter the back and the fuller the shoulders
+// Exponents of a superellipse, next to the crest and on the far side of it: the higher, the flatter the back and the fuller the shoulder
+const ROUND = { 'rounded-c': [2.25, 2.25], 'rounded-d': [3.4, 3.4], 'asymmetric-c': [2.6, 1.6] };
 // Cross-section from the bass edge round the back to the treble edge: [x, depth below the joint]. k: 0 at the nut .. 1 at the body
 // sq: 0 for the playing profile .. 1 for the square heel; the facets slide out to the corners
-function profile(kind, hw, D, k, sq = 0) {
-  const even = lerp(.66 * hw, hw - 2, sq), o = 1 - sq;
-  if (ROUND[kind]) { const c = lerp(2 / ROUND[kind], .12, sq); return { flat: [-even, even], p: range(100, 0, Math.PI).map(a => [-hw * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** c, D * Math.abs(Math.sin(a)) ** c]) }; }
-  // C: a flat for the thumb drifts from the bass side at the nut to the treble side at the body, its far edge a little lower. V: the ridge stays on the bass side
-  const v = kind === 'asymmetric-v', m = hw * (v ? -.24 : lerp(-.24, .2, k)), f = hw * (v ? .1 : .36), c = lerp(2.8, D - 2, sq), r = lerp(v ? 5 : 4.5, 1.5, sq), R = lerp(v ? 8 : 14, 1.5, sq), at = [lerp(m - f, 2 - hw, sq), lerp(m + f, hw - 2, sq)], z = v ? [k - 1, k - 1] : [1.1 * k, 1.1 * (1 - k)];
-  return { flat: v ? [-even, even] : at, p: fillet([[-hw, 0, 0], [-hw, c, r], [at[0], D - o * z[0], R], [at[1], D - o * z[1], R], [hw, c, r], [hw, 0, 0]], 4) };
+// EndurNeck, asymmetric C and asymmetric V share one slope: the crest m runs from the bass side at the nut to the treble side at the body. The shapes differ: a flat for the thumb, its far edge a little lower; a round belly; a ridge
+export function profile(kind, hw, D, k, sq = 0) {
+  const round = ROUND[kind], v = kind === 'asymmetric-v', m = kind.startsWith('rounded') ? 0 : hw * lerp(-.24, .2, k), o = 1 - sq, pins = f => [lerp(m - f * hw, 2 - hw, sq), lerp(m + f * hw, hw - 2, sq)];
+  if (round) {
+    const c = [lerp(...round, k), lerp(round[1], round[0], k)].map(p => lerp(2 / p, .12, sq)), x = m * o;
+    return { flat: pins(m ? .5 : .66), p: range(100, 0, Math.PI).map(a => { const q = Math.cos(a), far = +(q < 0); return [x + (far ? hw - x : -hw - x) * Math.abs(q) ** c[far], D * Math.abs(Math.sin(a)) ** c[far]]; }) };
+  }
+  const at = pins(v ? .1 : .36), c = lerp(2.8, D - 2, sq), r = lerp(v ? 5 : 3, 1.5, sq), R = lerp(v ? 8 : 3.6, 1.5, sq), z = v ? [k - 1, k - 1] : [1.1 * k, 1.1 * (1 - k)];
+  return { flat: v ? pins(.5) : at, p: fillet([[-hw, 0, 0], [-hw, c, r], [at[0], D - o * z[0], R], [at[1], D - o * z[1], R], [hw, c, r], [hw, 0, 0]], 4) };
 }
 // Picture of a profile for the option panel: cut across at the nut, with a dashed line where it differs at the body
 export function sectionSwatch({ id }) {
   const c = Object.assign(document.createElement('canvas'), { width: 168, height: 112 }), g = c.getContext('2d'), w = 25, line = k => { g.beginPath(); for (const [x, d] of profile(id, w, 16, k).p) g.lineTo(x, d); }; g.translate(84, 42); g.scale(2.9, 2.9);
-  g.fillStyle = '#dcb67f'; line(0); g.fill(); if (/^endur/.test(id)) { g.lineWidth = .7; g.setLineDash([2, 1.6]); g.strokeStyle = '#a0a2a8'; line(1); g.stroke(); }
+  g.fillStyle = '#dcb67f'; line(0); g.fill(); if (!id.startsWith('rounded')) { g.lineWidth = .7; g.setLineDash([2, 1.6]); g.strokeStyle = '#a0a2a8'; line(1); g.stroke(); }
   g.fillStyle = '#6b4632'; g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w, -5); g.quadraticCurveTo(0, -7.6, w, -5); g.lineTo(w, 0); g.fill(); return c;
 }
 const lengths = p => p.reduce((a, q, i) => (a.push(i ? a[i - 1] + Math.hypot(...q.slice(0, 3).map((v, k) => v - p[i - 1][k])) : 0), a), []);
