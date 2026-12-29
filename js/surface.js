@@ -1,9 +1,10 @@
 // Body surface: heights of the top and back at (x, Y), and the rails (outline frame + edge widths) the mesh is built on.
+// The facets (forearm, belly, heel) were measured on the real guitars.
 import { BODY_T } from './layout.js';
 export const EDGE_WIDTH = { standard: 3, beveled: 9, rounded: 8, sculpted: 18 };        // mm from the outline to where the top edge treatment ends
 const TOP_DROP = { standard: 3, beveled: 4.8, rounded: 8, sculpted: 6.5 };               // depth of the edge treatment at the outline
 const BACK_EDGE = { standard: [3, 3], beveled: [4, 4], rounded: [8, 8], sculpted: [13, 7.5] };   // same for the back: [width, depth]
-const HEEL = { 'bolt-on': 13, 'set-neck': 21, 'neck-through': 30 };                      // depth of the scoop at the neck joint
+const HEEL = { 'set-neck': 21, 'neck-through': 30 };                                     // depth of the scoop at a glued neck joint
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };      // C2 smooth step
@@ -56,32 +57,42 @@ function ease(F, a, r) {
 
 let last = {};
 export function bodySurface(s, L) {
-  const key = [s.shape, s.strings, s.edges, s.joint, s.jack, JSON.stringify([L.backJack, L.bolts])].join(); if (last.key === key) return last.surf;
-  const { n } = L, e = (n - 6) * 5.25 * .85, sculpted = s.edges === 'sculpted', flat = 5.25 * (n - 1) + 22, heel = HEEL[s.joint], F = frame(L.outline);
-  // Top: flat in the middle. Sculpted adds a gentle arch towards the sides and a forearm contour on the lower bass bout
+  const key = [L.outlineKey, s.edges, s.joint, s.jack, JSON.stringify(L.bolts)].join(); if (last.key === key) return last.surf;
+  const { n } = L, e = (n - 6) * 5.25 * .85, sculpted = s.edges === 'sculpted', flat = 5.25 * (n - 1) + 22, F = frame(L.outline);
+  // Top: flat, with a straight forearm facet on the lower bass side. Sculpted softens it and adds a gentle arch towards the sides
+  const soft = sculpted ? 14 : 2.5, armAt = (x, Y) => -.987 * (x + 104 + e) - .159 * (Y - 70);
   const top0 = (x, Y) => {
-    if (!sculpted) return 0;
-    const u = Math.max(0, Math.abs(x) - flat), arm = cap(.13 * ramp(-.978 * (x + 86 + e) + .207 * (Y - 25), 20), 7, 5) * (1 - ss(60, 170, Y));
-    return -(u * u * u / (u + 40) / 2800) - arm;
+    const u = sculpted ? Math.max(0, Math.abs(x) - flat) : 0; return -(u * u * u / (u + 40) / 2800) - .16 * ramp(armAt(x, Y), soft) * (1 - ss(95, 150, Y));
   };
-  // Back: belly cut along the bass side, and a scoop that thins the heel and both cutaways, along a diagonal from high on the bass side to low on the treble side
-  const long = s.joint === 'neck-through', half = L.halfAt(230);
+  // Back: a crescent-shaped belly facet along the bass side, and the heel. Bolted: a flat facet, tilted 1 in 9 towards the neck and the treble side, with soft walls at both cutaways and a wide roll-over round the tongue.
+  // Glued: a scoop from high on the bass side to low on the treble side
+  const long = s.joint === 'neck-through', bolted = s.joint === 'bolt-on', half = L.halfAt(230), across = (x, Y) => .492 * x + .873 * Y - 204.5;
+  const from = Math.max(long ? -108 : -90, 1 + Math.max(...L.cover.outline.map(p => across(...p)))), to = Math.max(-5, from + 60);     // the control cover needs a flat seat
+  const R = s.shape === 'salen' ? 160 : 164, bellyAt = (x, Y) => R - Math.hypot(x + 218 + e, Y - 115), g = L.halfAt(230) - 26.7;
+  const corner = (a, b, r) => a > r && b > r ? Math.min(a, b) : r - Math.hypot(Math.max(r - a, 0), Math.max(r - b, 0)), falls = (x, Y) => .573 * x + .819 * (Y - 145);
+  const walls = (x, Y) => Math.min(corner(falls(x, Y), x + 58.5 + g, 12), corner(Y - 143.5, .669 * (Y - 148) - .743 * (x - 38 - g), 12));
+  const roll = (x, Y) => Y < 150 ? 0 : x > -8 ? (1 - ss(36 + g, 48 + g, x)) * (6 + 3 * ss(168, 210, Y) + 4 * ss(240, 260, Y)) : (1 - ss(40 + g, 56 + g, -x)) * (4.8 + 3 * ss(234, 250, Y) + 5.2 * ss(246, 261, Y));
   const back0 = (x, Y) => {
-    const belly = cap(.42 * ramp(-(x + 72 + e), 26), 14, 7) * ss(-20, 115, Y) * (1 - .6 * ss(170, 290, Y));
-    const side = ss(half - 14, half + 95, Math.abs(x)), h = .492 * x + .873 * Y - 204.5, scoop = heel * (1 - side * (long ? .55 : .4)) * ss(long ? -108 : -90, -5, h);
+    const belly = .31 * ramp(bellyAt(x, Y), soft); let scoop;
+    if (bolted) { const a = .11 * ramp(falls(x, Y), 3); scoop = Math.max(0, a - ramp(a - .5 * ramp(walls(x, Y), 3), 1.2)); }
+    else scoop = HEEL[s.joint] * (1 - ss(half - 14, half + 95, Math.abs(x)) * (long ? .55 : .4)) * ss(from, to, across(x, Y));
     return -BODY_T + Math.cbrt(belly ** 3 + scoop ** 3);
   };
-  // Distance from the flat seats that the edge treatment must not reach: the bridge at the tail notch, the jack plate and the neck bolts on the back
+  // lines along the facet edges, where the mesh needs extra points: [x, Y, direction across, how far the slope goes on (the heel's wall)]
+  const arc = (x, Y, r, a, b) => { const m = Math.ceil(r * Math.abs(b - a) / 4); return Array.from({ length: m + 1 }, (_, i) => { const t = a + (b - a) * i / m; return [x + r * Math.cos(t), Y + r * Math.sin(t), Math.cos(t), Math.sin(t)]; }); };
+  const creases = { top: Array.from({ length: 60 }, (_, i) => { const t = i * 4 - 118; return [-104 - e - .159 / .987 * (t - 70), t, .987, .159]; }), back: [...arc(-218 - e, 115, R, -1.15, 1.15), ...bolted ? [...Array.from({ length: 24 }, (_, i) => [18 - 3.3 * i, 132.4 + 2.31 * i, .573, .819]), ...Array.from({ length: 24 }, (_, i) => [-58.5 - g, 180 + 2 * i, 1, 0, 12]), ...Array.from({ length: 18 }, (_, i) => [-6 + 2 * i, 143.5, 0, 1, 6]), ...Array.from({ length: 12 }, (_, i) => [30 + g + 1.5 * i, 139 + 1.67 * i, -.743, .669, 11])] : []] };
+  // Distance from the flat seats that the edge treatment must not reach: the bridge at the tail notch, the control cover, the jack plate and the neck bolts on the back
   const J = s.jack.startsWith('angled') && L.backJack, plate = (x, Y) => {
     if (!J) return Infinity; const c = Math.cos(J.angle), q = Math.sin(J.angle), r = J.width / 2, m = J.length / 2 - r, a = (x - J.x) * c + (Y - J.Y) * q, b = (Y - J.Y) * c - (x - J.x) * q;
     return Math.hypot(a - clamp(a, -m, m), b) - r - 4;
   };
-  const rail = (w0, a0, base, seat) => {
-    const w = ease(F, F.rho.map((r, i) => Math.min(w0, .82 * r, Math.max(1.5, seat(F.x[i], F.y[i])))), 6).map((v, i) => Math.min(v, .9 * F.rho[i]));
-    const room = F.x.map((x, i) => .4 * (top0(x, F.y[i]) - back0(x, F.y[i])));
+  const cover = (x, Y) => { const C = L.cover.outline; let q = Infinity; C.forEach((a, i) => { const b = C[(i + 1) % C.length], u = b[0] - a[0], v = b[1] - a[1], t = clamp(((x - a[0]) * u + (Y - a[1]) * v) / (u * u + v * v || 1), 0, 1); q = Math.min(q, Math.hypot(x - a[0] - u * t, Y - a[1] - v * t)); }); return q - 1.5; };
+  const rail = (w0, a0, base, seat, extra = () => 0) => {
+    const more = F.x.map((x, i) => extra(x, F.y[i])), w = ease(F, F.rho.map((r, i) => Math.min(Math.max(w0, more[i]), (more[i] > w0 ? .95 : .82) * r, Math.max(1.5, seat(F.x[i], F.y[i])))), 6).map((v, i) => Math.min(v, .95 * F.rho[i]));
+    const room = F.x.map((x, i) => (long && more[i] > w0 ? .64 : .4) * (top0(x, F.y[i]) - back0(x, F.y[i])));
     return { w, a: w.map((v, i) => cap(a0 * (v / w0) ** (sculpted ? .5 : 1), room[i], .4)), w0, a0, base, P: profile(s.edges === 'beveled' && base === back0 ? 'rounded' : s.edges, w0, a0) };
   };
-  const [bw, ba] = BACK_EDGE[s.edges], up = rail(EDGE_WIDTH[s.edges], TOP_DROP[s.edges], top0, (x, Y) => Math.abs(x) < flat - 8 && Y < -20 ? 4 : Infinity), down = rail(bw, ba, back0, (x, Y) => Math.min(plate(x, Y), ...L.bolts.map(b => Math.hypot(x - b[0], Y - b[1]) - 6)));
+  const [bw, ba] = BACK_EDGE[s.edges], up = rail(EDGE_WIDTH[s.edges], TOP_DROP[s.edges], top0, (x, Y) => Math.abs(x) < flat - 8 && Y < -20 ? 2 : Infinity), down = rail(bw, ba, back0, (x, Y) => Math.min(plate(x, Y), cover(x, Y), ...L.bolts.map(b => Math.hypot(x - b[0], Y - b[1]) - 2.5)), roll);
   // Nearest point of the outline: signed distance (positive inside) and position along the rails
   const nearest = (x, Y) => {
     let b = Infinity, i = 0, f = 0;
@@ -93,6 +104,6 @@ export function bodySurface(s, L) {
     const q = nearest(x, Y), d = Math.max(0, q.d) / q.at(r.w) * r.w0, P = r.P; if (d >= P.at(-1)[0]) return 0;
     let j = 1; while (P[j][0] < d) j++; const t = (d - P[j - 1][0]) / (P[j][0] - P[j - 1][0]); return (P[j - 1][1] + (P[j][1] - P[j - 1][1]) * t) / r.a0 * q.at(r.a);
   };
-  const surf = { top: (x, Y) => top0(x, Y) - drop(up, x, Y), back: (x, Y) => back0(x, Y) + drop(down, x, Y), dist: (x, Y) => nearest(x, Y).d, near: nearest, key, frame: F, rails: { top: up, back: down } };
+  const surf = { top: (x, Y) => top0(x, Y) - drop(up, x, Y), back: (x, Y) => back0(x, Y) + drop(down, x, Y), facet: back0, dist: (x, Y) => nearest(x, Y).d, near: nearest, key, creases, frame: F, rails: { top: up, back: down } };
   last = { key, surf }; return surf;
 }

@@ -1,7 +1,11 @@
 // node test.mjs
 import assert from 'node:assert/strict';
-import * as D from './js/data.js';
-import { layout } from './js/layout.js';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve: (name, context, next) => name === 'three' ? { url: new URL('vendor/three/three.module.js', import.meta.url).href, shortCircuit: true } : name.startsWith('three/addons/') ? { url: new URL('vendor/three/addons/' + name.slice(13), import.meta.url).href, shortCircuit: true } : next(name, context) });
+globalThis.matchMedia = () => ({ matches: false });
+const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), electronics = await import('./js/electronics.js');
+
+// ---- options and links ----
 const d = D.defaults();
 assert.deepEqual(D.normalise({}), d, 'defaults must be valid');
 assert.equal(new Set(D.GROUPS.map(g => g.id)).size, D.GROUPS.length, 'group ids unique');
@@ -13,13 +17,40 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
     const L = layout(s); for (const t of L.strings) assert(t.saddle.concat(t.nut).every(Number.isFinite), `layout ${g.id}/${o.id}`);
   }
 }
-// bad links fall back; headless bridges never survive a switch to headed
-assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d);
-assert(!/headless/.test(D.normalise({ config: 'headed' }).bridge));
-// real scale lengths, square perpendicular fret, 12th fret halfway
+assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
+
+// ---- real scale lengths, square perpendicular fret, 12th fret halfway ----
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
 const L = layout(D.normalise({ multi: '27-25.5', perp: '9' })), n = L.n - 1;
 near(L.strings[0].nut[1] - L.strings[0].saddle[1], 27 * 25.4); near(L.strings[n].nut[1] - L.strings[n].saddle[1], 25.5 * 25.4);
 near(L.fretAt(9, -20), L.fretAt(9, 20)); near(L.fretAt(12, L.strings[0].at(L.strings[0].nut[1] - 13.5 * 25.4)[0]), L.strings[0].nut[1] - 13.5 * 25.4);
-const F = layout(D.normalise({ scaleType: 'fixed', fixed: '25.5' })); near(F.fretAt(0, -20), F.fretAt(0, 20)); near(F.strings[0].saddle[1], 0);
-console.log('ok');
+const F = layout(D.normalise({ scaleType: 'fixed', fixed: '25.5' })); near(F.fretAt(0, -20), F.fretAt(0, 20)); near(F.strings[0].saddle[1], -F.g.dy);
+
+// ---- nothing overlaps: everything that sits in or on the body keeps its distance from the rest and from the edge ----
+const disc = (x, Y, r) => Array.from({ length: 24 }, (_, i) => [x + r * Math.cos(i * Math.PI / 12), Y + r * Math.sin(i * Math.PI / 12)]);
+const dense = o => o.flatMap((p, i) => { const q = o[(i + 1) % o.length], k = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.5) || 1; return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
+const inside = (o, [x, Y]) => { let r = false; o.forEach((a, i) => { const b = o.at(i - 1); if (a[1] > Y !== b[1] > Y && x < (b[0] - a[0]) * (Y - a[1]) / (b[1] - a[1]) + a[0]) r = !r; }); return r; };
+const away = (o, p) => Math.min(...o.map((a, i) => { const b = o[(i + 1) % o.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * u + (p[1] - a[1]) * v) / (u * u + v * v || 1))); return Math.hypot(p[0] - a[0] - t * u, p[1] - a[1] - t * v); }));
+const box = o => { const x = o.map(p => p[0]), y = o.map(p => p[1]); return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)]; }, apart = (a, b, m) => a[0] > b[1] + m || b[0] > a[1] + m || a[2] > b[3] + m || b[2] > a[3] + m;
+const gap = (a, b) => a.some(p => inside(b, p)) || b.some(p => inside(a, p)) ? -1 : Math.min(...a.map(p => away(b, p)));
+const problems = new Map(), note = (what, s, v) => { const k = problems.get(what); if (!k || v < k.v) problems.set(what, { v, s }); };
+let builds = 0; const edges = new Map(), once = (key, f) => { if (!edges.has(key)) edges.set(key, f()); return edges.get(key); };
+export function overlaps(input) {
+  const s = D.normalise(input), L = layout(s), cut = [...hardware.routes(s, L), ...electronics.routes(s, L)].map((h, i) => ({ ...h, name: h.name || `${h.side} hole ${i}`, o: dense(h.outline) })), body = L.outline; builds++;
+  const X = L.bridge.saddles.at(-1)[0] + 6, plate = dense([[-X, L.g.bridge.front], [X, L.g.bridge.front], [X, L.g.bridge.front - 40], [-X, L.g.bridge.front - 40]].map(([x, y]) => [x, y - L.g.dy + L.g.slope * x]));
+  const top = [...cut.filter(h => h.side === 'top' && !h.painted), ...L.knobs.map((k, i) => ({ name: 'knob ' + i, o: disc(k.x, k.Y, 9.6) })), ...L.minis.map((k, i) => ({ name: 'mini switch ' + i, o: disc(k.x, k.Y, 5) })), ...(L.bridge.arm ? [] : [{ name: 'bridge', o: plate }])];
+  const back = [...cut.filter(h => h.side === 'back'), ...L.strapButtons.filter(b => b.back).map(b => ({ name: 'strap pin', o: disc(b.x, b.Y, 7) }))];
+  for (const a of [...top, ...back]) a.b = box(a.o);
+  for (const [side, list, margin] of [['top', top, 1], ['back', back, 1.5]]) list.forEach((a, i) => {
+    const e = a.open ? 9 : once(L.outlineKey + a.o.length + a.o[0] + a.o.at(-7), () => a.o.every(p => inside(body, p)) ? Math.min(...a.o.map(p => away(body, p))) : -1); if (e < 1) note(`${side}: ${a.name} at the edge of the body`, s, e);
+    for (const b of list.slice(i + 1)) if (a.name !== b.name && !apart(a.b, b.b, margin)) { const v = gap(a.o, b.o); if (v < margin) note(`${side}: ${a.name} and ${b.name}`, s, v); }
+  });
+}
+const ids = id => D.GROUPS.find(g => g.id === id).opts.map(o => o.id), scales = [...ids('fixed').map(fixed => ({ scaleType: 'fixed', fixed })), ...ids('multi').map(multi => ({ scaleType: 'multi', multi }))];
+for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
+  const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };
+  overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
+});
+for (const shape of ids('shape')) for (const strings of ids('strings')) for (const pu of ids('pu')) for (const puLay of ids('puLay')) overlaps({ shape, strings, pu, puLay, controls: '4', mini: 'two' });
+if (problems.size) { for (const [k, { v, s }] of problems) console.log(v < 0 ? 'overlap' : v.toFixed(1) + ' mm', k, '#' + D.encode(s)); assert.fail(problems.size + ' overlaps'); }
+console.log(`ok, ${builds} builds checked for overlaps`);

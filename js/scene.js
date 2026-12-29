@@ -1,12 +1,14 @@
 // Studio: renderer, lighting, camera, mouse spin and stills.
 // const viewer = await createViewer(canvas)   throws a readable Error when WebGL2 is missing
 //   setGuitar(root, L)                  show a model (again after every rebuild) and keep it framed
-//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | jack
+//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | jack | controls | board | dots | strap
+//   aspect(name)                        width / height of what that view frames
 //   zoomLevel, setZoom(level)           0 = whole guitar, 1 = closest (a few cm of it), even steps
 //   zoomBy(factor)                      1.3 = closer, 1 / 1.3 = further, towards the middle of the canvas
 //   onzoom = level => {}                the level changed, whoever changed it
 //   setCamera({ az, el, dist, target }) jump: degrees (az 90 = treble side, 180 = back), mm
-//   capture({ view | az, el, width, height, background, ortho, samples })   canvas with a finished still; background: css colour or null for transparent
+//   capture({ view | az, el, width, height, background, ortho, samples })   canvas with a finished still; view 'now' = the one on screen; background: css colour or null for transparent
+//                                       with traced: progress => {} it is ray-traced: a promise of the canvas, stopped early when the callback returns false
 //   photo(progress => {})               ray-trace the current view until something moves (progress null = over); photoBlob() saves it, endPhoto() leaves it
 //   setBackground('light' | 'dark')     backdrop behind the guitar
 //   invalidate()                        something changed: draw again (stops by itself once the picture has settled)
@@ -14,7 +16,8 @@
 //   resize()                            runs by itself when the canvas changes size
 //   onError = message => {}             the graphics context was lost
 //   dispose()
-// Mouse: drag spins, wheel zooms towards the pointer, right/middle/shift drag pans, double click resets. Touch: drag, pinch. Keys: arrows, + -, 0.
+// Mouse: drag sideways turns; up and down tilts the whole guitar, or moves along it once zoomed in (Alt: always tilts). Right, middle or Shift drag moves it any way, the wheel zooms towards the pointer, double click resets.
+// Touch: one finger as above, two fingers move and zoom. Keys: arrows (Shift: move any way), + -, 0.
 import * as THREE from 'three';
 import { setBakeRenderer } from './bake.js';
 
@@ -24,17 +27,18 @@ const EXPOSURE = 1.78, AMBIENT = .45, TRACED = 1.78; export const ROOM = 1600;  
 // ---- Lighting ----
 // Softboxes: az/el in degrees seen from the guitar (the camera is at az 0), w/h in mm, L radiance (1 = lit white paper), key: share of the direct, shadow-casting light.
 export const BOXES = [
-  { az: -48, el: 34, w: 1000, h: 1300, L: 6, key: 1.7 },
+  { az: -38, el: 27, w: 1200, h: 1450, L: 5.5, key: 1.75 },
+  { az: -33, el: -13, w: 620, h: 1250, L: 2.2 },                            // a white panel: from the front it shows only in the forearm facet of a gloss body
   { az: 64, el: 6, w: 420, h: 1900, L: 3.6, key: .35 },
   { az: -112, el: 8, w: 260, h: 1900, L: 6 },
   { az: 128, el: 12, w: 300, h: 1900, L: 6 },
-  { az: 0, el: 86, w: 1800, h: 700, L: 3 },
+  { az: 0, el: 86, w: 1800, h: 700, L: 1.5 },                               // weak: with light from the sides the strings gleam and the frets stay dark, as in product photos
 ];
 export const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
 function studioEnvironment(renderer) {
   const s = new THREE.Scene(), glsl = (fragmentShader, uniforms = {}, side = THREE.DoubleSide) => new THREE.ShaderMaterial({ side, uniforms, vertexShader: 'varying vec2 vUv; varying vec3 vDir; void main(){ vUv = uv; vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vUv; varying vec3 vDir;' + fragmentShader });
   // room: pale floor, dark ceiling, a dim wide glow behind the camera so gloss black still shows its surface
-  s.add(new THREE.Mesh(new THREE.SphereGeometry(4000, 64, 32), glsl('void main(){ vec3 d = normalize(vDir); float floorLight = smoothstep(.05, -.7, d.y); float front = smoothstep(.2, 1., d.z); float v = mix(.055, .3, floorLight) + front * .06 * smoothstep(-.6, .3, d.y) * smoothstep(.95, .2, d.y); gl_FragColor = vec4(vec3(v), 1.); }', {}, THREE.BackSide)));
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(4000, 64, 32), glsl('void main(){ vec3 d = normalize(vDir); float floorLight = smoothstep(.05, -.7, d.y); float front = smoothstep(.2, 1., d.z); float v = mix(.03, .1, floorLight) + front * mix(.02, .15, smoothstep(-.3, .3, d.y)) * smoothstep(.95, .3, d.y); gl_FragColor = vec4(vec3(v), 1.); }', {}, THREE.BackSide)));
   for (const b of BOXES) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), glsl('uniform float L; void main(){ vec2 p = abs(vUv - .5) * 2.; float edge = smoothstep(1., .45, p.x) * smoothstep(1., .75, p.y); gl_FragColor = vec4(vec3(L * edge * mix(.55, 1.15, exp(-dot(p, p) * 1.1))), 1.); }', { L: { value: b.L } })); Object.assign(m.material, { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });   // adds to the room, so its soft edge fades into it
     m.position.copy(dirOf(b.az, b.el)).multiplyScalar(ROOM); m.lookAt(0, 0, 0); s.add(m);
@@ -49,12 +53,16 @@ const CURVE = `float x = min( c.r, min( c.g, c.b ) ); c -= x < .024 ? x - 20.833
 function patchChunks(centre) {
   const C = THREE.ShaderChunk, swap = (n, a, b) => { if (!C[n].includes(a)) throw new Error(`three.js changed its ${n} chunk`); C[n] = C[n].replace(a, b); };
   if (C.studio) return; C.studio = '1';
+  // the lights hang above the headstock end: measured on product photos, a body gets almost twice as much light at the horn as at the tail
+  const fall = 'mix( .64, 1.13, smoothstep( - 200., 300., ( ( vec4( - vViewPosition, 1. ) - viewMatrix[ 3 ] ) * viewMatrix ).y ) )';
   // the part of the environment's diffuse light that the direct lights already provide is removed here
-  swap('envmap_physical_pars_fragment', 'return PI * envMapColor.rgb * envMapIntensity;', `return ${(Math.PI * AMBIENT).toFixed(4)} * envMapColor.rgb * envMapIntensity;`);
+  swap('envmap_physical_pars_fragment', 'return PI * envMapColor.rgb * envMapIntensity;', `return ${(Math.PI * AMBIENT).toFixed(4)} * envMapColor.rgb * envMapIntensity * ${fall};`);
   // reflections of a room at a finite distance: highlights slide and stretch over flat gloss surfaces instead of switching on everywhere at once
   swap('envmap_physical_pars_fragment', 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );', `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
 			vec3 roomPos = ( ( vec4( - vViewPosition, 1. ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz - vec3( 0., ${centre.toFixed(1)}, 0. );
 			float roomB = dot( roomPos, reflectVec ); reflectVec = normalize( roomPos + reflectVec * ( sqrt( max( roomB * roomB - dot( roomPos, roomPos ) + ${(ROOM * ROOM).toFixed(1)}, 0. ) ) - roomB ) );`);
+  // the softboxes stand close to the guitar, so their light falls off across it
+  swap('lights_pars_begin', 'light.direction = directionalLight.direction;', `vec3 boxDir = directionalLight.direction * ${ROOM.toFixed(1)} + ( viewMatrix * vec4( 0., ${centre.toFixed(1)}, 0., 1. ) ).xyz + vViewPosition; light.direction = normalize( boxDir ); light.color *= ${(ROOM * ROOM).toFixed(1)} / dot( boxDir, boxDir ) * ${fall};`);
   // a point-like highlight would sit on top of each softbox reflection
   swap('lights_physical_pars_fragment', 'clearcoatSpecularDirect += ccIrradiance * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );', '');
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', '');
@@ -170,27 +178,31 @@ export async function createViewer(canvas) {
   }
   let stats = {};
   const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0, exposure = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.exposure.value = exposure; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
-  const prepare = () => scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } });
+  const prepare = () => scene.traverse(o => { if (!o.userData.noAO) for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } });
 
   // ---- Camera. `goal` is where it should be; `now` follows like a weight on a spring: that alone gives inertia, smooth zoom and animated views. ----
   // az/el in degrees, x y z = the point looked at (the pivot), far = log of its distance, so equal steps look equal
-  const slope = Math.tan(camera.fov / 2 * RAD), calm = matchMedia('(prefers-reduced-motion: reduce)'), NEAREST = Math.log(120), CLEAR = 45;
-  let L = { top: 702, bottom: -120, end: 155, nut: { Y: 660 }, head: { length: 42 }, backJack: { x: 82, Y: -4 }, jack: { x: 153, Y: -4 }, s: {} }, side = 1, hull = [];   // stand-ins until setGuitar
-  const whole = () => [0, (L.top + L.bottom) / 2, -14, (L.top - L.bottom) * 1.08, 385];
+  const slope = Math.tan(camera.fov / 2 * RAD), smooth = THREE.MathUtils.smoothstep, calm = matchMedia('(prefers-reduced-motion: reduce)'), NEAREST = Math.log(120), CLEAR = 45;
+  let L = { top: 702, bottom: -120, end: 155, g: { tail: { Y: -60 } } }, side = 1, hull = [], wide = 385;   // stand-ins until setGuitar
+  const whole = w => [0, (L.top + L.bottom) / 2 - 2, -14, (L.top - L.bottom + 24) * 1.07, w];
   const VIEWS = {   // az, el, pivot x y z, height and width to fit
-    hero: () => [28, 6, ...whole()], front: () => [0, 0, ...whole()], back: () => [180, 0, ...whole()], bass: () => [-90, 0, ...whole()], treble: () => [90, 0, ...whole()],
-    body: () => [20, 8, 0, 85, -12, 470, 390], bridge: () => [26, 26, 0, 4, 6, 170, 200], heel: () => [214, -8, 0, 195, -20, 270, 260],
-    head: () => [-26, 10, 0, L.nut.Y + L.head.length / 2 - 6, 2, L.head.length + 105, 130],
-    jack: () => /back/.test(L.s.jack ?? 'back') ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : /side/i.test(L.s.jack) ? [100, 4, L.jack.x, L.jack.Y, -21, 125, 125] : [30, 20, L.jack.x, L.jack.Y, 0, 125, 125],
+    hero: () => [28, 6, ...whole(wide)], front: () => [0, 0, ...whole(wide)], back: () => [180, 0, ...whole(wide)], bass: () => [-90, 0, ...whole(130)], treble: () => [90, 0, ...whole(130)],
+    body: () => [20, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300],
+    bridge: () => [26, 26, 0, (L.bridge.front - L.bridge.tail - 18) / 2 - L.g.dy, 6, L.bridge.front + L.bridge.tail + 75, L.n * 10.5 + 80],
+    head: () => [-26, 10, 0, L.nut.Y + L.head.length / 2 - 8, 2, L.head.length + 85, L.n * 7.2 + 60],
+    jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : L.s.jack === 'side' ? [100, 4, L.jack.x - 12, -14, -21, 125, 125] : [30, 20, L.jack.x, L.jack.Y, 0, 125, 125],
+    controls: () => { const q = [...L.knobs, L.switch], mid = k => q.reduce((t, p) => t + p[k], 0) / q.length; return [20, 12, mid('x'), mid('Y'), 0, 190, 170]; },
+    board: () => [16, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100], strap: () => { const { x, Y } = L.strapButtons[1]; return [-35, 14, x, Y, -21, 130, 130]; },
+    now: () => { const h = 2 * seen * slope; return [now.az * side, now.el, now.x * side, now.y, now.z, h, h * camera.aspect]; },   // the picture on screen
   };
   const pose = (name, aspect) => { const [az, el, x, y, z, h, w] = (VIEWS[name] || VIEWS.hero)(); return { az: az * side, el, x: x * side, y, z, far: Math.log(Math.max(h, w / aspect) / 2 / slope) }; };
   const now = pose('hero', 1), goal = { ...now }, speed = { az: 0, el: 0, x: 0, y: 0, z: 0, far: 0 }; let named = 'hero', ease = .25, push = 0, seen = 1;   // push: least distance from reach(), seen: distance of the picture on screen
   const jump = () => { Object.assign(now, goal); for (const i in speed) speed[i] = 0; push = 0; };
   const move = (t = .22) => { named = null; ease = calm.matches ? .001 : t; wake(); };
   // How far away the camera must stay when it looks at c: it meets a simple solid (body outline and a box for the neck) from outside and stops short of it, so it never flies through the guitar.
-  const gap = (x, y, z) => {
+  const gap = (x, y, z, thin = 1) => {
     let inside = false, m = 1e9; for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) { const [ax, ay] = hull[j], [bx, by] = hull[i], ex = bx - ax, ey = by - ay, t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1); m = Math.min(m, Math.hypot(x - ax - ex * t, y - ay - ey * t)); if (ay > y !== by > y && x < ex * (y - ay) / ey + ax) inside = !inside; }
-    return Math.min(Math.hypot(inside ? 0 : m, Math.max(z - 18, -46 - z, 0)), Math.hypot(Math.max(Math.abs(x) - 45, 0), Math.max(y - L.top, L.end - y, 0), Math.max(z - 14, -30 - z, 0)));
+    return Math.min(Math.hypot(inside ? 0 : m, Math.max(z - 18, -46 - z, 0)), Math.hypot(Math.max(Math.abs(x) - 45 * thin, 0), Math.max(y - L.top, L.end - y, 0), Math.max(z - 14, -30 * thin - z, 0)));
   };
   const reach = c => { const d = dirOf(c.az, c.el); let t = 1500; for (let i = 0; i < 40 && t > 0; i++) { const g = gap((c.x + d.x * t) * side, c.y + d.y * t, c.z + d.z * t) - CLEAR; if (g < .5) break; t -= g; } return t; };
   const place = (cam, c, least = 0) => {
@@ -198,17 +210,27 @@ export async function createViewer(canvas) {
     cam.near = Math.max(10, dist - 1200); cam.far = dist + 1400; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); ao.centre.value = dist;
     const part = dist * slope * Math.max(1, cam.aspect || 1) * 1.3 + 120, [, y,, h] = whole(); if (part < h / 2) light(c.az, c.x, c.y, c.z, Math.min(part, 260), part); else light(c.az, 0, y, -14, 260, h / 2 + 30); return dist;
   };
-  const shift = (right, up) => { const a = goal.az * RAD, e = goal.el * RAD; goal.x = clamp(goal.x + right * Math.cos(a) - up * Math.sin(e) * Math.sin(a), -260, 260); goal.y = clamp(goal.y + up * Math.cos(e), L.bottom - 60, L.top + 60); goal.z = clamp(goal.z - right * Math.sin(a) - up * Math.sin(e) * Math.cos(a), -260, 260); };
-  // Zoom towards a point of the canvas (-1..1, default the middle). A new gesture first moves the pivot to the surface under that point, so it stays put and close-ups spin around it.
-  const level = () => { const full = pose('hero', camera.aspect).far; return clamp((full - goal.far) / (full - NEAREST), 0, 1); };
-  let zoomed = 0, missed = false;
-  const zoom = (far, px = 0, py = 0) => {
-    const t = performance.now(), full = pose('hero', camera.aspect);
-    if (t - zoomed > 250) { const z = depthAt(px, py), d = dirOf(now.az, now.el); missed = !z; if (z) { for (const c of [now, goal]) for (const i of 'xyz') c[i] += d[i] * (seen - z); goal.far += Math.log(z) - now.far; now.far = Math.log(z); } } zoomed = t; if (missed) px = py = 0;      // over the background: zoom on the middle, so the guitar stays in view
-    const old = Math.exp(goal.far); goal.far = clamp(typeof far === 'function' ? far(goal.far) : far, NEAREST, full.far); const k = (old - Math.exp(goal.far)) * slope; shift(px * camera.aspect * k, py * k);
-    if (k < 0) { const s = THREE.MathUtils.smoothstep(1 - level(), .55, 1); for (const i of 'xyz') goal[i] = lerp(goal[i], full[i], s); } move();   // drifts back to the middle on the way out
+  // Keeps the pivot on the guitar and the guitar in the picture. Beyond the tip of a horn the limit slides over to the neck; close up, empty space next to the neck pulls back to the nearest part.
+  const hold = () => {
+    const half = Math.exp(goal.far) * slope, x = goal.x * side, low = hull.reduce((m, p) => Math.abs(p[0] - x) < half ? Math.min(m, p[1]) : m, L.g.tail.Y - 18); goal.y = clamp(goal.y, low + half * .5, L.top - half * .5); goal.z = clamp(goal.z, -46, 18);
+    const w = hull.reduce((m, p) => p[0] * x > 0 ? Math.max(m, Math.abs(p[0]) - 4 * Math.max(0, Math.abs(p[1] - goal.y) - 8)) : m, 40); goal.x = clamp(goal.x, -w, w);
+    for (let n = 0; n < 3; n++) { const { x, y, z } = goal, f = (x, y, z) => gap(x * side, y, z, .65), g = f(x, y, z), far = (g - half * .6 * Math.min(1, camera.aspect)) * 10; if (far <= 0) break; goal.x -= (f(x + .1, y, z) - g) * far; goal.y -= (f(x, y + .1, z) - g) * far; goal.z -= (f(x, y, z + .1) - g) * far; }
   };
-  const zoomAt = (f, e) => { const r = canvas.getBoundingClientRect(); zoom(far => far + Math.log(f), (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); };
+  // Moves the camera over the guitar, by mm across the screen, in the plane of the top (or of the side, seen from there): the size stays the same.
+  const slide = (right, up) => {
+    const a = goal.az * RAD, e = goal.el * RAD, s = Math.sin(a), c = Math.cos(a), flat = Math.abs(c) > .35, x = flat ? right / c : 0, z = flat ? 0 : -right / s;
+    goal.x += x; goal.z += z; goal.y += (up + Math.sin(e) * (s * x + c * z)) / Math.cos(e); hold();
+  };
+  const level = () => { const full = pose('hero', camera.aspect).far; return clamp((full - goal.far) / (full - NEAREST), 0, 1); }, free = () => smooth(level(), 0, .15);   // free: 0 = the whole guitar is in view, 1 = zoomed in
+  // Zoom towards a point of the canvas (-1..1, default the middle): the spot of the guitar under it stays put. Over the background it zooms on the middle.
+  let zoomed = 0, spot;
+  const zoom = (far, px = 0, py = 0) => {
+    const t = performance.now(), full = pose('hero', camera.aspect), old = goal.far;
+    if (t - zoomed > 250) { spot = pointAt(px, py); const d = dirOf(now.az, now.el), k = seen - Math.exp(now.far); for (const c of [now, goal]) for (const i of 'xyz') c[i] += d[i] * k; push = 0; }   // new gesture. If the guitar held the camera back, the pivot moves up to match
+    zoomed = t; goal.far = clamp(far(old), NEAREST, full.far); const k = Math.exp(goal.far - old), s = k > 1 ? smooth(1 - level(), .55, 1) : 0;
+    for (const i of 'xyz') goal[i] = lerp(spot ? spot[i] + (goal[i] - spot[i]) * k : goal[i], full[i], s);      // drifts back to the middle on the way out
+    hold(); move();
+  };
 
   // ---- Loop: runs only while something moves or the picture is still refining ----
   const FINISHED = 72; let T, slow, shown, count = 0, last = 0, pending = 0, dirty = true, scale = 1, lag = 16, told = -1, backdrop = {}, lost = false;
@@ -227,62 +249,80 @@ export async function createViewer(canvas) {
     } else { for (let i = 0, n = dt < .022 ? 4 : 1; i < n && count < FINISHED; i++) sample(T, camera, count++, false); shown = T; if (count > 12) present(T, null, backdrop); }
     if (moving || count < FINISHED) pending = requestAnimationFrame(tick);
   }
-  // Distance from the camera to the guitar at a point of the canvas (0 = nothing there), from the last geometry pass
+  // The guitar's surface at a point of the canvas, from the last geometry pass: its depth (0 = nothing there) and position
   const pixel = new Uint16Array(4);
   const depthAt = (px, py) => { if (!shown) return 0; renderer.readRenderTargetPixels(shown.ao, clamp((px * .5 + .5) * shown.w | 0, 0, shown.w - 1), clamp((py * .5 + .5) * shown.h | 0, 0, shown.h - 1), 1, 1, pixel); const z = THREE.DataUtils.fromHalfFloat(pixel[1]); return z < 5000 ? z + seen : 0; };
+  const pointAt = (px, py) => { const z = depthAt(px, py); return z ? new THREE.Vector3(px * camera.aspect * slope, py * slope, -1).multiplyScalar(z).applyMatrix4(camera.matrixWorld) : null; };
 
   // ---- Mouse, touch, keyboard ----
   canvas.tabIndex = 0; canvas.style.touchAction = 'none'; canvas.style.cursor = 'grab';
-  const held = new Map(), DEG = .36, tilt = d => { goal.el = clamp(goal.el + d, -50, 65); }; let turn = 0, stamp = 0;
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, e); turn = 0; zoomed = 0; Object.assign(goal, now); canvas.style.cursor = 'grabbing'; });
+  const held = new Map(), DEG = .36, tilt = d => { goal.el = clamp(goal.el + d, -50, 65); }; let grip = 0, vx = 0, vy = 0, stamp = 0;
+  const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }, zoomAt = (f, e) => zoom(far => far + Math.log(f), ...at(e));
+  const mm = () => 2 * Math.exp(goal.far + grip) * slope / canvas.clientHeight;      // per pixel, at the depth of the spot that was grabbed: it follows the finger exactly
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, e); Object.assign(goal, now); zoomed = vx = vy = 0; grip = Math.log(depthAt(...at(e)) || seen) - goal.far; canvas.style.cursor = 'grabbing'; });
   canvas.addEventListener('pointermove', e => {
-    const p = held.get(e.pointerId); if (!p) return; const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY, mm = 2 * Math.exp(goal.far) * slope / canvas.clientHeight; held.set(e.pointerId, e);
-    if (held.size > 1) { const q = [...held.values()].find(o => o.pointerId !== e.pointerId), apart = a => Math.hypot(a.clientX - q.clientX, a.clientY - q.clientY); shift(-dx * mm / 2, dy * mm / 2); zoomAt(clamp(apart(p) / Math.max(20, apart(e)), .7, 1.4), { clientX: (e.clientX + q.clientX) / 2, clientY: (e.clientY + q.clientY) / 2 }); }
-    else if (e.buttons & 6 || e.shiftKey) { shift(-dx * mm, dy * mm); move(.07); }
-    else { goal.az -= dx * DEG; tilt(dy * DEG * .7); turn = lerp(turn, -dx * DEG / Math.max(4, e.timeStamp - stamp), .5); stamp = e.timeStamp; move(.07); }
+    const p = held.get(e.pointerId); if (!p) return; const dx = e.clientX - p.clientX, dy = e.clientY - p.clientY, t = Math.max(4, e.timeStamp - stamp); held.set(e.pointerId, e); stamp = e.timeStamp;
+    if (held.size > 1) { const q = [...held.values()].find(o => o.pointerId !== e.pointerId), apart = a => Math.hypot(a.clientX - q.clientX, a.clientY - q.clientY); slide(-dx * mm() / 2, dy * mm() / 2); zoomAt(clamp(apart(p) / Math.max(20, apart(e)), .7, 1.4), { clientX: (e.clientX + q.clientX) / 2, clientY: (e.clientY + q.clientY) / 2 }); vx = vy = 0; }
+    else if (e.buttons & 6 || e.shiftKey || e.ctrlKey) { slide(-dx * mm(), dy * mm()); move(.07); vx = vy = 0; }
+    else { const k = e.altKey ? 0 : free(); goal.az -= dx * DEG; tilt(dy * DEG * .7 * (1 - k)); slide(0, dy * mm() * k); vx = lerp(vx, dx / t, .5); vy = lerp(vy, dy * k / t, .5); move(.07); }
   });
-  const release = e => { if (!held.delete(e.pointerId) || held.size) return; canvas.style.cursor = 'grab'; if (e.timeStamp - stamp < 60 && Math.abs(turn) > .02 && !calm.matches) { goal.az += clamp(turn * 380, -90, 90); move(.6); } };
+  const release = e => { if (!held.delete(e.pointerId) || held.size) return; canvas.style.cursor = 'grab'; if (e.timeStamp - stamp < 60 && Math.hypot(vx, vy) > .05 && !calm.matches) { goal.az -= clamp(vx * 380 * DEG, -90, 90); slide(0, vy * 300 * mm()); move(.6); } };
   canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -140, 140) * (e.ctrlKey ? .008 : .0018)), e); }, { passive: false });
   canvas.addEventListener('dblclick', () => v.view('hero'));
-  const KEYS = { ArrowLeft: () => { goal.az += 15; move(); }, ArrowRight: () => { goal.az -= 15; move(); }, ArrowUp: () => { tilt(-8); move(); }, ArrowDown: () => { tilt(8); move(); }, '+': () => v.zoomBy(1.3), '=': () => v.zoomBy(1.3), '-': () => v.zoomBy(1 / 1.3), 0: () => v.view('hero'), Home: () => v.view('hero') };
-  canvas.addEventListener('keydown', e => { if (KEYS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); KEYS[e.key](); } });
+  const arrow = (x, y) => e => { const step = Math.exp(goal.far) * slope * .4, k = free(); if (e.shiftKey) slide(x * step, y * step); else { goal.az -= x * 15; tilt(y * 8 * (1 - k)); slide(0, y * step * k); } move(); };
+  const KEYS = { ArrowLeft: arrow(-1, 0), ArrowRight: arrow(1, 0), ArrowUp: arrow(0, 1), ArrowDown: arrow(0, -1), '+': () => v.zoomBy(1.3), '=': () => v.zoomBy(1.3), '-': () => v.zoomBy(1 / 1.3), 0: () => v.view('hero'), Home: () => v.view('hero') };
+  canvas.addEventListener('keydown', e => { if (KEYS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); KEYS[e.key](e); } });
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; cancelAnimationFrame(pending); v.onError('The graphics card stopped drawing this page. Reload to carry on: your build is saved in the address.'); });
 
   let model; const still = camera.clone();
+  // The spare camera, set to a view of o.width x o.height, and its distance
+  const aim = ({ view, az, el = 0, width, height, ortho }) => {
+    const c = pose(az === undefined ? view : 'front', width / height); if (az !== undefined) Object.assign(c, { az, el }); let cam = still; cam.aspect = width / height;
+    if (ortho) { const h = Math.exp(c.far) * slope; cam = orthoCamera; Object.assign(cam, { left: -h * width / height, right: h * width / height, top: h, bottom: -h }); } return [cam, place(cam, c)];
+  };
+  // A finished picture on its own canvas
+  const develop = (t, { width, height, background }, exposure = 0) => {
+    const out = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), im = new ImageData(width, height); present(t, out, { straight: 1, exposure }); renderer.readRenderTargetPixels(out, 0, 0, width, height, im.data); renderer.setRenderTarget(null); out.dispose();
+    const canvases = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width, height })), [a, b] = canvases.map(x => x.getContext('2d')); a.putImageData(im, 0, 0);
+    if (background) { b.fillStyle = background; b.fillRect(0, 0, width, height); } b.setTransform(1, 0, 0, -1, 0, height); b.drawImage(canvases[0], 0, 0); return canvases[1];
+  };
+  // Ray-traces what look() = [camera, distance] sees, a few tiles per frame. onsample(texture, 0..1) runs after every full sample; it stops when that returns false or the next one starts
+  let rays = 0; const ray = async (look, width, height, samples, onsample) => {
+    const { trace } = await import('./photo.js'), me = ++rays; cancelAnimationFrame(pending); pending = 0;
+    const [cam, dist] = look(), job = trace({ renderer, scene, camera: cam, lights: lights.map(o => o.l), dist, width, height, small: matchMedia('(pointer: coarse)').matches });
+    for (let done = 0; done < samples && me === rays; await Promise.all([new Promise(requestAnimationFrame), job.done()])) { job.step(); job.step(); if (Math.floor(job.samples) > done) { done = Math.floor(job.samples); if (onsample(job.texture, Math.min(1, done / samples)) === false) return; } }
+  };
   const v = {
     renderer, scene, camera, onError: console.error, onzoom() {},
-    setGuitar(root, layout) { if (model !== root) { if (model) scene.remove(model); scene.add(model = root); } L = layout; side = root.scale.x < 0 ? -1 : 1; hull = L.outline.filter((_, i) => i % 6 === 0); if (named) v.view(named, { keep: true }); v.invalidate(); },
+    setGuitar(root, layout) {
+      const fit = named || level() < .01 && 'hero'; if (model !== root) { if (model) scene.remove(model); scene.add(model = root); }
+      L = layout; side = root.scale.x < 0 ? -1 : 1; hull = L.outline.filter((_, i) => i % 6 === 0); wide = 2 * Math.max(...hull.map(p => Math.abs(p[0]))) + 40; if (fit) v.view(fit, { keep: true }); else hold(); v.invalidate();
+    },
     view(name, { animate = true, keep = false } = {}) { const p = pose(name, camera.aspect); if (keep) { p.az = goal.az; p.el = goal.el; } p.az += 360 * Math.round((now.az - p.az) / 360); Object.assign(goal, p); if (!animate || calm.matches) jump(); named = name; ease = .4; count = 0; wake(); },
+    aspect: name => { const [h, w] = VIEWS[name]().slice(5); return w / h; },
     get zoomLevel() { return level(); },
     setZoom(z) { zoom(() => lerp(pose('hero', camera.aspect).far, NEAREST, clamp(z, 0, 1))); },
     zoomBy(f) { zoom(far => far - Math.log(f)); },
     setCamera({ az = 0, el = 0, dist, target }) { Object.assign(goal, pose('front', camera.aspect), { az, el }, dist && { far: Math.log(dist) }, target && { x: target[0], y: target[1], z: target[2] }); jump(); named = null; count = 0; wake(); },
     setBackground(mode) { backdrop = mode === 'dark' ? { inner: [.235, .243, .259, 1], outer: [.075, .078, .086, 1] } : { inner: [.937, .933, .922, 1], outer: [.768, .761, .745, 1] }; count = 0; wake(); },
     invalidate() { dirty = true; wake(); },
-    resize() { const k = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * k), h = Math.round(canvas.clientHeight * k); if (!w || !h || T?.w === w && T?.h === h) return; renderer.setSize(w, h, false); T?.dispose(); slow?.dispose(); slow = null; scale = 1; T = targets(w, h); camera.aspect = w / h; if (named) { v.view(named, { keep: true }); jump(); } count = 0; wake(); },
+    resize() { const k = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * k), h = Math.round(canvas.clientHeight * k), fit = named || level() < .01 && 'hero'; if (!w || !h || T?.w === w && T?.h === h) return; renderer.setSize(w, h, false); T?.dispose(); slow?.dispose(); slow = null; scale = 1; T = targets(w, h); camera.aspect = w / h; if (fit) { v.view(fit, { keep: true }); jump(); } count = 0; wake(); },
     render(samples = FINISHED) { prepare(); dirty = false; seen = place(camera, now); shown = T; for (count = 0; count < samples; count++) sample(T, camera, count, false); present(T, null, backdrop); },
     // Ray-traces the current view, finer and finer. onprogress: 0..1, then null once something ends the photo
     async photo(onprogress, samples = 600) {
-      const { trace } = await import('./photo.js'); v.render(1); cancelAnimationFrame(pending); pending = 0;
-      const k = Math.min(1, Math.sqrt(2.4e6 / (T.w * T.h))), w = Math.round(T.w * k), h = Math.round(T.h * k), me = photo = { end() { photo = null; onprogress(null); }, show: () => present({ w: T.w, h: T.h, sum: { texture: job.texture } }, null, { ...backdrop, exposure: TRACED }) };
-      const job = trace({ renderer, scene, camera, lights: lights.map(o => o.l), dist: seen, width: w, height: h, small: matchMedia('(pointer: coarse)').matches });
-      let done = 0; (function next() {
-        if (photo !== me) return; for (let i = 0; i < 2; i++) job.step();
-        if (job.samples >= 1 && (job.samples | 0) > done) { done = job.samples | 0; me.show(); onprogress(Math.min(1, done / samples)); } if (done < samples) requestAnimationFrame(next);
-      })();
+      v.render(1); let last; const k = Math.min(1, Math.sqrt(2.4e6 / (T.w * T.h))), me = photo = { end() { photo = null; onprogress(null); }, show: () => present({ w: T.w, h: T.h, sum: { texture: last } }, null, { ...backdrop, exposure: TRACED }) };
+      await ray(() => [camera, seen], Math.round(T.w * k), Math.round(T.h * k), samples, (texture, p) => { if (photo !== me) return false; last = texture; me.show(); onprogress(p); });
     },
     get tracing() { return !!photo; },
     endPhoto() { if (photo) wake(); },
     photoBlob() { photo.show(); return new Promise(r => canvas.toBlob(r, 'image/png')); },
-    capture({ view = 'front', az, el, width = 700, height = 1600, background = null, ortho = false, samples = 24 } = {}) {
-      const c = pose(az === undefined ? view : 'front', width / height), t = targets(width, height, 0), out = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }); if (az !== undefined) Object.assign(c, { az, el: el || 0 });
-      prepare(); let cam = still; cam.aspect = width / height; if (ortho) { const h = Math.exp(c.far) * slope; cam = orthoCamera; Object.assign(cam, { left: -h * width / height, right: h * width / height, top: h, bottom: -h }); }
-      place(cam, c); for (let i = 0; i < samples; i++) sample(t, cam, i, false); present(t, out, { straight: 1 });
-      const im = new ImageData(width, height); renderer.readRenderTargetPixels(out, 0, 0, width, height, im.data); renderer.setRenderTarget(null); t.dispose(); out.dispose(); count = 0; wake();
-      const canvases = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width, height })), [a, b] = canvases.map(x => x.getContext('2d')); a.putImageData(im, 0, 0);
-      if (background) { b.fillStyle = background; b.fillRect(0, 0, width, height); } b.setTransform(1, 0, 0, -1, 0, height); b.drawImage(canvases[0], 0, 0); return canvases[1];
+    capture(o) {
+      o = { view: 'front', width: 700, height: 1600, samples: 24, ...o }; prepare();
+      const ready = (t, exposure) => { const c = develop(t, o, exposure); count = 0; wake(); return c; };
+      if (o.traced) { let last; return ray(() => aim(o), o.width, o.height, o.samples, (texture, p) => { last = texture; return o.traced(p); }).then(() => ready({ w: o.width, h: o.height, sum: { texture: last } }, TRACED)); }
+      const [cam] = aim(o), t = targets(o.width, o.height, 0); for (let i = 0; i < o.samples; i++) sample(t, cam, i, false); const c = ready(t); t.dispose(); return c;
     },
     dispose() { cancelAnimationFrame(pending); lost = true; watch.disconnect(); T?.dispose(); slow?.dispose(); renderer.dispose(); },
   };

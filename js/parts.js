@@ -152,5 +152,5 @@ export function batch() {
   return { add, screw(mat, m, ...a) { const s = screwGeo(...a); add(mat, s.head, m); add(cavity(), s.recess, m); }, into(group) { for (const [mat, l] of sets) group.add(mesh(join(l), mat)); return group; } };
 }
 export const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
-// Headstock frame (untilted x, Y, z with the face at z = faceZ) to guitar space
-export const headMatrix = L => new THREE.Matrix4().makeTranslation(0, L.nut.Y, L.head.faceZ).multiply(new THREE.Matrix4().makeRotationX(-L.head.tilt)).multiply(new THREE.Matrix4().makeTranslation(0, -L.nut.Y, -L.head.faceZ));
+// New uv from position and normal: f(x, y, z, nx, ny) => [u, v]
+export const remap = (g, f) => { const { position: p, normal: n, uv } = g.attributes; for (let i = 0; i < p.count; i++) uv.setXY(i, ...f(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i))); return g; };

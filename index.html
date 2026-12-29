@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Headless Guitar Builder</title>
-<meta name="description" content="Configure a headless guitar in 3D: body shape, woods, finish, neck, pickups and hardware, with front and back renders and a full build sheet.">
+<meta name="description" content="Configure a headless guitar in 3D: body shape, woods, finish, neck, pickups and hardware, with pictures of any view and a full build sheet.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
@@ -14,11 +14,11 @@
 <main>
   <header>
     <h1>Headless Guitar Builder</h1>
-    <div class="bar"><button type="button" id="theme">Dark</button><button type="button" id="link">Copy link</button><button type="button" id="toSheet">Build sheet</button><button type="button" id="png" class="main">Save image</button></div>
+    <div class="bar"><button type="button" id="theme">Dark</button><button type="button" id="link">Copy link</button><button type="button" id="toSheet">Build sheet</button><button type="button" id="png" class="main" aria-haspopup="dialog">Export</button></div>
   </header>
   <section id="stage" aria-label="3D view">
     <div id="view">
-      <canvas id="canvas" tabindex="0" aria-label="3D model of the guitar. Drag to spin it, or use the arrow keys. Plus and minus zoom."></canvas>
+      <canvas id="canvas" tabindex="0" aria-label="3D model of the guitar. The arrow keys turn it and, when it is zoomed in, move along it. With Shift they move it any way. Plus and minus zoom, 0 shows the whole guitar."></canvas>
       <div id="stills">
         <button type="button" data-view="front"><img data-side="front" alt=""><span>Front</span></button>
         <button type="button" data-view="back"><img data-side="back" alt=""><span>Back</span></button>
@@ -57,6 +57,19 @@
   </div>
 </section>
 <footer>Unofficial personal reference tool, not affiliated with any brand named here. Colours and wood figure are approximations; real wood varies. <a href="CREDITS.md">Credits</a></footer>
+<dialog id="export" aria-labelledby="exportTitle">
+  <form method="dialog">
+    <h2 id="exportTitle">Export pictures</h2>
+    <fieldset id="choices">
+      <fieldset class="group"><legend class="name"><span>Views</span></legend><div id="shots" class="ticks"></div></fieldset>
+      <fieldset class="group"><legend class="name"><span>Save as</span></legend><div class="opts chips"><label><input type="radio" name="as" value="one" checked>One picture</label><label><input type="radio" name="as" value="each">Separate files</label></div></fieldset>
+      <fieldset class="group"><legend class="name"><span>Background</span></legend><div class="opts chips"><label><input type="radio" name="back" value="#e3e3e1" checked><i style="--c:#e3e3e1"></i>Studio grey</label><label><input type="radio" name="back" value="#ffffff"><i style="--c:#fff"></i>White</label><label><input type="radio" name="back" value="#000000"><i style="--c:#000"></i>Black</label><label><input type="radio" name="back" value="">Transparent</label></div></fieldset>
+      <fieldset class="group"><legend class="name"><span>Long side</span></legend><div class="opts chips"><label><input type="radio" name="size" value="2048">2K (2048 px)</label><label><input type="radio" name="size" value="4096" checked>4K (4096 px)</label></div></fieldset>
+      <div class="ticks"><label><input type="checkbox" name="list">Add the build sheet</label><label><input type="checkbox" name="traced">Ray-trace (takes minutes)</label></div>
+    </fieldset>
+    <div class="bar"><p id="making" role="status" hidden></p><progress id="made" aria-label="Export progress" hidden></progress><button type="button" id="cancel">Cancel</button><button id="make" class="main">Export</button></div>
+  </form>
+</dialog>
 <div id="status" role="status"></div>
 </body>
 </html>

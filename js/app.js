@@ -1,4 +1,4 @@
-// Page: option panel, camera buttons, history, front/back stills and the build sheet.
+// Page: option panel, camera buttons, history, front/back stills, picture export and the build sheet.
 import { SECTIONS, GROUPS, WOODS, visible, defaults, normalise, encode, decode, specs, opt, slug } from './data.js';
 import { createViewer } from './scene.js';
 import { createGuitar } from './guitar.js';
@@ -6,7 +6,7 @@ import { loadWoods, woodSwatch } from './woods.js';
 
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-GROUPS.find(g => g.id === 'hw').hint ||= 'Applies to the bridge, headpiece or tuners, knobs, jack, screws and strap buttons.';
+GROUPS.find(g => g.id === 'hw').hint ||= 'Applies to the bridge, headpiece, knobs, jack, screws and strap buttons.';
 let S = decode(location.hash), viewer, guitar, L;
 
 // ---- messages ----
@@ -24,11 +24,11 @@ $('#undo').onclick = () => { commit(); history.back(); };
 $('#redo').onclick = () => history.forward();
 $('#reset').onclick = () => { commit(); S = defaults(); sync(); draw(); if (encode(S) !== saved) { commit(); say('Build reset', ['Undo', () => history.back()]); } };
 
-function set(change, id) { S = normalise({ ...S, ...change }); sync(); draw(); look(id); clearTimeout(timer); timer = setTimeout(commit, 350); }
+function set(change, id) { S = normalise({ ...S, ...change }); sync(); draw(id); clearTimeout(timer); timer = setTimeout(commit, 350); }
 
 // ---- option panel: built once, then only updated ----
 // options named in each section header; of alternatives (a|b) the first that applies
-const HEADS = { Model: ['shape', 'strings', 'multi|fixed'], Body: ['body', 'top'], Finish: ['trans|burst|solid|metal|sparkle|special|customColor|finish', 'edge'], Neck: ['neck'], Fretboard: ['board'], 'Pickups & electronics': ['config2', 'bridgePu'], Hardware: ['hw', 'bridge'], 'Setup & extras': ['gauge', 'tuning'] };
+const HEADS = { Model: ['shape', 'strings', 'multi|fixed'], Body: ['body', 'top'], Finish: ['trans|burst|solid|metal|sparkle|special|customColor|finish', 'edge'], Neck: ['neck'], Fretboard: ['board'], 'Pickups & electronics': ['pu', 'puLay'], Hardware: ['hw', 'bridge'] };
 const TYPE = { trans: 'trans', burst: 'burst', metal: 'metal', hw: 'metal', sparkle: 'sparkle', flake: 'sparkle' };
 const swatchType = (g, o) => o.id === 'none' ? 'no' : o.rainbow ? 'rainbow' : /coil|cover/.test(o.pk) ? o.pk : /fade|shift|denim|onyx|acrylic/.test(o.mode) ? o.mode : o.mode ? 'multi' : TYPE[g.id] || 'plain';
 const swatch = o => { const i = el('i'); o.c.forEach((c, k) => i.style.setProperty('--c' + (k || ''), c)); return i; };
@@ -116,8 +116,8 @@ function sync() {
 }
 
 // ---- 3D view ----
-const VIEWS = [['front', 'Front'], ['back', 'Back'], ['hero', 'Angled'], ['bass', 'Bass side'], ['treble', 'Treble side'], ['body', 'Body'], ['bridge', 'Bridge'], ['head', 'Head'], ['heel', 'Neck joint']];
-const go = id => viewer?.view(guitar?.root.matrixWorld.determinant() < 0 && { bass: 'treble', treble: 'bass' }[id] || id);   // mirrored when left-handed
+const VIEWS = [['front', 'Front'], ['back', 'Back'], ['hero', 'Angled'], ['bass', 'Bass side'], ['treble', 'Treble side'], ['body', 'Body'], ['bridge', 'Bridge'], ['head', 'Head'], ['heel', 'Neck joint'], ['jack', 'Jack']];
+const go = id => viewer?.view(id);
 $('#views').append(...VIEWS.map(([id, name]) => el('button', { type: 'button', textContent: name, onclick: () => go(id) })));
 for (const b of $$('#stills button')) b.onclick = () => go(b.dataset.view);
 // Ray-traced photo of the current view. Anything that moves or changes the guitar ends it.
@@ -127,39 +127,39 @@ $('#views').append(el('button', { type: 'button', id: 'snap', textContent: 'Phot
   viewer.photo(p => { photoBar(p !== null); if (p !== null) { $('#traced').value = p; $('#keep').disabled = false; if (p === 1) $('#photo label').textContent = 'Photo ready'; } }).catch(e => { console.error(e); viewer.endPhoto(); photoBar(false); say("Couldn't ray-trace this view."); });
 } }));
 $('#leave').onclick = () => { viewer.endPhoto(); photoBar(false); };
-$('#keep').onclick = async () => save(await viewer.photoBlob(), file('png'));
+$('#keep').onclick = async () => save(await viewer.photoBlob(), file('photo.png'));
 
 const press = key => $('#canvas').dispatchEvent(new KeyboardEvent('keydown', { key })), level = $('#level');
 $('#closer').onclick = () => press('+'); $('#further').onclick = () => press('-'); $('#fit').onclick = () => viewer?.view('hero', { keep: true });
 level.oninput = () => viewer.setZoom(level.value / 100);
 
 let queued = 0;
-function draw() {
-  if (!guitar || queued) return;
-  queued = requestAnimationFrame(() => { queued = 0; try { L = guitar.update(S); viewer.setGuitar(guitar.root, L); stills(); } catch (e) { console.error(e); say("Couldn't draw that combination. Undo it or pick another option."); } });
+function draw(id) {
+  if (!guitar) return; cancelAnimationFrame(queued);
+  queued = requestAnimationFrame(() => { try { L = guitar.update(S); viewer.setGuitar(guitar.root, L); look(id); stills(); } catch (e) { console.error(e); say("Couldn't draw that combination. Undo it or pick another option."); } });
 }
 
-// Moves the camera only when the changed part is out of frame or on the far side, and never while the user is steering.
-const onBack = test => () => test.test(S.rear) ? 0 : 1;
-const LOOK = [   // option groups, view that shows them, side that carries them (1 front, -1 back, 0 either), point to look for
-  ['rear cover tremCover neck profile neckFin', 'back', () => -1, () => [0, 120, -20]],
-  ['body pieces ash', 'back', () => S.topType === 'none' ? 0 : -1, () => [0, 60, -20]],
-  ['joint', 'heel', () => -1, () => [0, 170, -30]],
-  ['jack', () => ({ side: 'treble', 'front-flush': 'body' }[S.jack] || (viewer.setZoom ? 'jack' : 'back')), () => ({ side: 0, 'front-flush': 1 }[S.jack] ?? -1), () => S.jack === 'side' || S.jack === 'front-flush' ? [L.jack.x, L.jack.Y, -20] : [L.backJack.x, L.backJack.Y, -42]],
-  ['side', 'bass', () => 0, () => [-30, L.end + 120, 8]],
-  ['tip head overlay headFin trc hpiece tuners buttons nut', 'head', () => 1, () => [0, L.nut.Y + 12, 8]],
-  ['board treat frets wire inlay inlayMat boardBind scallop', 'front', () => 1, () => [0, L.end + 120, 10]],
-  ['bridge', 'bridge', () => 1, () => [0, 0, 14]],
-  ['config2 bridgePu neckPu puColor puTint poles mount controls switch mini knob guard', 'body', () => 1, () => [30, 70, 5]],
-  ['finish trans burst solid metal sparkle special customColor customKind', 'front', onBack(/^match-top/), () => [0, 60, 0]],
-  ['cali caliW edge edgeW', 'front', onBack(/with-bursts/), () => [0, 60, 0]],
-  ['topType top grade match binding fhole splat splatStyle flake flakeStyle', 'front', () => 1, () => [0, 60, 0]],
+// Moves the camera only when the changed part is out of frame, faces away or is too small to judge, and never while the user is steering.
+// Option groups, the view that shows them, points that must be in view: x, y, z and the way they face (nz 1 front, -1 back, 0 either; nx -1 bass side), and how near the camera must be (mm)
+const on = (nz, x = 90, y = 60) => [[-x, y, nz < 0 ? -42 : 0, nz], [x, y, nz < 0 ? -42 : 0, nz]], onBack = test => test.test(S.rear) ? 0 : 1, ends = nz => [[0, L.top, 0, nz], [0, L.bottom, 0, nz]], fret = (f, nz = 1, nx = 0) => [[nx * L.nut.half, L.fretAt(f, 0), 8, nz, nx]];
+const LOOK = [
+  ['shape hand', 'hero', () => ends(0)], ['strings scaleType multi perp fixed frets', 'front', () => ends(1)],
+  ['joint', 'heel', () => [[0, 200, -30, -1]], 1300], ['body pieces', 'back', () => on(S.topType === 'none' ? 0 : -1)], ['ash', () => S.topType === 'none' || S.top === 'swamp-ash' ? 'front' : 'back', () => on(S.topType === 'none' ? 0 : S.top === 'swamp-ash' ? 1 : -1)],
+  ['topType top grade match splat splatStyle flake flakeStyle guard', 'front', () => on(1)], ['edges binding fhole', 'body', () => on(1), 1500],
+  ['finish trans burst solid metal sparkle special customColor customKind', 'front', () => on(onBack(/^match-top/))], ['coat', () => /body/.test(S.coat) ? 'back' : 'front', () => on(/body/.test(S.coat) ? -1 : onBack(/^match-top/))], ['cali caliW edge edgeW', 'front', () => on(onBack(/with-bursts/))],
+  ['rear cover', 'back', () => on(-1)], ['tremCover', 'back', () => [[0, 36, -42, -1]]],
+  ['neck profile neckFin', 'back', () => [[0, L.end + 200, -20, -1]]], ['tip overlay headFin nut hpiece', 'head', () => [[0, L.nut.Y + 12, 8, 1]], 900],
+  ['board treat', 'front', () => fret(12)], ['wire inlay inlayMat boardBind scallop', 'board', () => fret(12), 1300], ['side', 'dots', () => fret(12, 0, -1), 800],
+  ['pu puCover puLay puColor puTint poles mount', 'body', () => on(1, 40, 70), 1500], ['controls knob switch tipCol mini', 'controls', () => [...L.knobs, L.switch].map(({ x, Y }) => [x, Y, 5, 1]), 900],
+  ['jack', 'jack', () => [/back/.test(S.jack) ? [L.backJack.x, L.backJack.Y, -42, -1] : S.jack === 'side' ? [L.jack.x - 12, -14, -21, 0, 1] : [L.jack.x, L.jack.Y, 0, 1]], 900],
+  ['hw', 'bridge', () => [[0, -30, 8, 0]]], ['bridge', 'bridge', () => [[0, -30, 8, 1]], 900], ['strap', 'strap', () => { const { x, Y } = L.strapButtons[1]; return [[x, Y, -21, 0]]; }, 900],
 ];
 let steering = false;
 function look(id) {
-  const rule = LOOK.find(([ids]) => ids.split(' ').includes(id)); if (!rule || !L || steering) return;
-  const [, view, side, at] = rule, { camera } = viewer, p = camera.position.clone(), faces = -camera.getWorldDirection(p).z; p.set(...at()).applyMatrix4(guitar.root.matrixWorld).project(camera);
-  if (side() * faces < 0 || Math.max(Math.abs(p.x), Math.abs(p.y)) > 1) go(view.call ? view() : view);
+  const rule = LOOK.find(([ids]) => ids.split(' ').includes(id)); if (!rule || steering) return;
+  const [, view, at, near = 1e9] = rule, { camera } = viewer, m = guitar.root.matrixWorld, p = camera.position.clone(), c = camera.position;
+  const lost = ([x, y, z, nz, nx = 0]) => { p.set(x, y, z).applyMatrix4(m); const away = (c.z - p.z) * nz + (c.x - p.x) * nx * m.elements[0] < 0, far = p.distanceTo(c) > near; p.project(camera); return away || far || Math.max(Math.abs(p.x), Math.abs(p.y)) > 1; };
+  if (at().some(lost)) go(view.call ? view() : view);
 }
 
 // Front and back stills: refreshed once changes settle
@@ -169,7 +169,7 @@ function stills() {
     if (steering) return stills();
     for (const side of ['front', 'back']) {
       await new Promise(r => setTimeout(r, 40));
-      const c = await viewer.capture({ view: side, width: 700, height: 1600, background: null }), blob = await new Promise(r => c.toBlob(r)), old = shots[side]; shots[side] = URL.createObjectURL(blob);
+      const c = viewer.capture({ view: side }), blob = await new Promise(r => c.toBlob(r)), old = shots[side]; shots[side] = URL.createObjectURL(blob);
       for (const i of $$(`img[data-side=${side}]`)) { i.src = shots[side]; } if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
     }
   }, 400);
@@ -185,8 +185,7 @@ async function boot() {
   } catch (e) { console.error(e); return off("The 3D view couldn't start. Reload to try again. You can still choose options and save the build sheet."); }
   $('#loading').remove();
   for (const [on, off_] of [['pointerdown', 'pointerup'], ['pointerdown', 'pointercancel']]) { canvas.addEventListener(on, () => { steering = true; }); addEventListener(off_, () => { steering = false; }); }
-  for (const e of ['pointerdown', 'wheel', 'keydown']) canvas.addEventListener(e, () => $('#hint').classList.add('done'), { once: true, passive: true });
-  if (viewer.setZoom) { level.hidden = false; level.value = viewer.zoomLevel * 100; viewer.onzoom = z => { if (!level.matches(':active')) level.value = z * 100; }; }
+  let near; level.hidden = false; level.value = viewer.zoomLevel * 100; viewer.onzoom = z => { if (!level.matches(':active')) level.value = z * 100; if (z > .15 && !near) { near = true; setTimeout(hint, 900, 1); } };
   viewer.onError = () => say('The 3D view stopped.', ['Reload', () => location.reload()]);
 }
 
@@ -198,26 +197,59 @@ $('#link').onclick = () => { commit(); navigator.clipboard.writeText(location.hr
 $('#toSheet').onclick = () => $('#sheet').scrollIntoView();
 $('#print').onclick = () => print();
 const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
-const file = ext => `${S.shape}-${S.strings}-string.${ext}`;
-$('#txt').onclick = () => { commit(); save(new Blob([specs(S).map(([t, r]) => `${t}\n${r.map(([a, b]) => `  ${a}: ${b}`).join('\n')}`).join('\n\n') + `\n\n${location.href}\n`], { type: 'text/plain' }), file('txt')); };
-$('#png').onclick = async e => { const b = e.target; b.disabled = true; b.textContent = 'Rendering'; await new Promise(r => setTimeout(r, 30)); try { save(await sheet(), file('png')); say('Image saved'); } catch (e) { console.error(e); say("Couldn't save the image"); } b.disabled = false; b.textContent = 'Save image'; };
+const file = what => `${S.shape}-${S.strings}-string-${what}`;
+$('#txt').onclick = () => { commit(); save(new Blob([specs(S).map(([t, r]) => `${t}\n${r.map(([a, b]) => `  ${a}: ${b}`).join('\n')}`).join('\n\n') + `\n\n${location.href}\n`], { type: 'text/plain' }), file('build-sheet.txt')); };
 
-// One image: front, back and the full spec list
-async function sheet() {
-  const H = 2800, W = 1200, m = 110, col = 760, c = el('canvas', { width: W * 2 + col * 2 + m * 4, height: H + m * 2 }), g = c.getContext('2d'), rows = specs(S), font = (px, w = 400) => `${w} ${px}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
-  g.fillStyle = '#e3e3e1'; g.fillRect(0, 0, c.width, c.height);
-  for (const [i, view] of ['front', 'back'].entries()) g.drawImage(await viewer.capture({ view, width: W, height: H, background: null }), m + i * W, m, W, H);
-  const x0 = m * 2 + W * 2, total = rows.reduce((a, [, r]) => a + 2.4 + r.length, 0), line = Math.min(54, (H - 140) * 2 / (total + 12)), px = line * .52; let x = x0, y = m + 60;
-  g.fillStyle = '#1a1b1d'; g.font = font(64, 600); g.fillText('Build sheet', x, y); y += 110; const top = y;
-  for (const [t, r] of rows) {
-    if (x === x0 && y + (r.length + 1) * line > m + H) { x += col + m; y = top; }
-    g.fillStyle = '#1a1b1d'; g.font = font(px * 1.25, 600); g.fillText(t, x, y); g.fillRect(x, y + line * .3, col, 2); y += line * 1.2;
-    for (const [a, b] of r) { g.font = font(px); g.fillStyle = '#56585c'; g.fillText(a, x, y, col * .42); g.fillStyle = '#1a1b1d'; g.fillText(b, x + col * .45, y, col * .55); y += line; }
-    y += line * 1.2;
+// ---- export: any views, on one picture or as separate files ----
+const dialog = $('#export'), form = $('#export form'), SHOTS = Object.fromEntries([...VIEWS, ['now', 'View on screen now'], ['list', 'Build sheet']]), GAP = .03;
+$('#shots').append(...Object.entries(SHOTS).slice(0, -1).map(([id, name]) => el('label', {}, el('input', { type: 'checkbox', name: 'view', value: id, checked: id === 'front' || id === 'back' }), name)));
+if (matchMedia('(pointer: coarse)').matches) form.elements.size.value = 2048;
+$('#png').onclick = () => { viewer.endPhoto(); photoBar(false); dialog.showModal(); };
+$('#cancel').onclick = () => dialog.close();
+form.oninput = () => { const d = new FormData(form); $('#make').disabled = !d.has('view') && !d.has('list'); };
+
+// Boxes on one picture, in units of its height: whole guitars side by side at one scale, close-ups in rows next to them, the build sheet last
+function arrange(ids, sheet) {
+  const a = id => viewer.aspect(id), sum = q => q.reduce((t, id) => t + a(id), 0), whole = ids.filter(id => a(id) < .6), close = ids.filter(id => a(id) >= .6), n = close.length, boxes = []; let x = GAP;
+  for (const id of whole) { boxes.push({ id, x, y: GAP, w: a(id), h: 1 }); x += a(id); }
+  if (n) {
+    const rows = whole.length || sheet ? [1, 2, 3, 2, 3, 3][n - 1] : Math.ceil(n / 3), h = (1 + GAP) / rows - GAP, W = sum(close) / rows * h + (n / rows - 1) * GAP; if (whole.length) x += GAP;
+    for (let r = 0, i = 0; r < rows; r++) { const row = close.slice(i, i += Math.floor((n + r) / rows)), k = (W - (row.length - 1) * GAP) / sum(row); let left = x; for (const id of row) { boxes.push({ id, x: left, y: GAP + r * (h + GAP), w: a(id) * k, h }); left += a(id) * k + GAP; } }
+    x += W;
   }
-  return new Promise(r => c.toBlob(r, 'image/png'));
+  if (sheet) { if (ids.length) x += GAP * 1.5; boxes.push({ id: 'list', x, y: GAP, w: .95, h: 1 }); x += .95; }
+  return { name: ids.length > 3 ? 'views' : boxes.map(b => slug(SHOTS[b.id])).join('-'), w: x + GAP, h: 1 + 2 * GAP, boxes };
 }
+// The build sheet in two columns, as large as the box allows
+function list(g, x, y, w, h, ink) {
+  const rows = specs(S), size = ([, r]) => r.length + 2.4, tall = q => q.reduce((t, s) => t + size(s), 0), cols = [[], []], gap = w * .07, col = (w - gap) / 2; for (const s of rows) cols[+(tall(cols.flat()) + size(s) / 2 > tall(rows) / 2)].push(s);
+  const line = h / (Math.max(...cols.map(tall)) + 1.4), write = (text, x, y, max, k = .52, weight = 400, alpha = 1) => { g.font = `${weight} ${line * k}px "Avenir Next", "Segoe UI", system-ui, sans-serif`; g.globalAlpha = alpha; g.fillText(text, x, y, max); g.globalAlpha = 1; };
+  g.fillStyle = ink; write('Build sheet', x, y + line * .9, w, 1.05, 600);
+  cols.forEach((q, i) => { const X = x + i * (col + gap); let Y = y + line * 3; for (const [t, r] of q) { write(t, X, Y, col, .66, 600); g.fillRect(X, Y + line * .3, col, Math.max(1, line * .035)); Y += line * 1.2; for (const [a, b] of r) { write(a, X, Y, col * .42, .52, 400, .68); write(b, X + col * .45, Y, col * .55); Y += line; } Y += line * 1.2; } });
+}
+let job = 0; dialog.onclose = () => { job++; };                                   // closing the dialog cancels what it was making
+form.onsubmit = async e => {
+  e.preventDefault(); const d = new FormData(form), ids = d.getAll('view'), sheet = d.has('list'), traced = d.has('traced'), back = d.get('back'), me = ++job, start = performance.now();
+  const pages = d.get('as') === 'one' ? [arrange(ids, sheet)] : [...ids.map(id => ({ name: slug(SHOTS[id]), w: viewer.aspect(id), h: 1, boxes: [{ id, x: 0, y: 0, w: viewer.aspect(id), h: 1 }] })), ...(sheet ? [arrange([], true)] : [])], total = pages.flatMap(p => p.boxes).length;
+  let done = 0; const tell = (id, p = 0) => { const f = (done + p) / total, left = (performance.now() - start) * (1 - f) / f / 1000; $('#made').value = f; $('#making').textContent = `${SHOTS[id]}${total > 1 ? `, ${done + 1} of ${total}` : ''}${traced && p > .03 ? `, ${left > 90 ? Math.round(left / 60) + ' min' : Math.ceil(left / 5) * 5 + ' s'} left` : ''}`; return me === job; };
+  $('#choices').disabled = $('#make').disabled = true; $('#making').hidden = $('#made').hidden = false; $('#cancel').focus();
+  try {
+    for (const page of pages) {
+      const k = d.get('size') / Math.max(page.w, page.h), c = el('canvas', { width: Math.round(page.w * k), height: Math.round(page.h * k) }), g = c.getContext('2d'); if (back) { g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); }
+      for (const b of page.boxes) {
+        const [x, y, width, height] = [b.x, b.y, b.w, b.h].map(v => Math.round(v * k)); tell(b.id); await new Promise(r => setTimeout(r, 40)); if (back && page.boxes.length > 1 && b.id !== 'list' && b.w > b.h * .6) { g.fillStyle = back === '#000000' ? '#1b1c1e' : '#f1f1ef'; g.fillRect(x, y, width, height); }   // close-ups are cut by their frame, so they get a tile
+        if (b.id === 'list') list(g, x, y, width, height, back === '#000000' ? '#ececea' : '#1a1b1d'); else g.drawImage(await viewer.capture({ view: b.id, width, height, ...(traced && { samples: Math.min(500, Math.max(150, Math.ceil(1.1e9 / width / height))), traced: p => tell(b.id, p) }) }), x, y);
+        if (me !== job) return; done++;
+      }
+      const blob = await new Promise(r => c.toBlob(r)); if (me !== job) return; save(blob, file(page.name + '.png'));
+    }
+    dialog.close(); say(pages.length > 1 ? `${pages.length} pictures saved` : 'Picture saved');
+  } catch (e) { console.error(e); dialog.close(); say("Couldn't save the pictures. A smaller size may work."); } finally { $('#choices').disabled = $('#make').disabled = false; $('#making').hidden = $('#made').hidden = true; }
+};
+
+// Hint over the 3D view: 0 at the start, 1 the first time it is zoomed in
+const HINTS = matchMedia('(pointer: coarse)').matches ? ['Drag to turn, pinch to zoom', 'Drag up or down to move along the guitar, or use two fingers to move it anywhere'] : ['Drag to turn, scroll to zoom', 'Drag up or down to move along the guitar, right-drag to move it anywhere, Alt-drag to tilt it'];
+function hint(i) { const h = $('#hint'), off = () => { if (h.className === 'h' + i) h.className += ' done'; }; h.textContent = HINTS[i]; h.className = 'h' + i; if (i) setTimeout(off, 9000); for (const e of i ? ['pointerdown'] : ['pointerdown', 'wheel', 'keydown']) $('#canvas').addEventListener(e, off, { once: true, passive: true }); }
 
 theme(); arrows(); sync();
-$('#hint').textContent = matchMedia('(pointer: coarse)').matches ? 'Drag to spin, pinch to zoom' : 'Drag to spin, scroll to zoom';
-boot();
+hint(0); boot();

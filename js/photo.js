@@ -20,14 +20,15 @@ function panorama(W = 1024, H = 512) {
 }
 
 let tracer, sky;
-// Starts tracing. Returns { step(), samples, texture }: every step adds a tile
+// Starts tracing. Returns { step(), done(), samples, texture }: every step adds a tile, done() resolves when the graphics card has caught up
 export function trace({ renderer, scene, camera, lights, dist, width, height, small }) {
   sky ||= panorama(); tracer ||= new WebGLPathTracer(renderer);
   Object.assign(tracer, { renderToCanvas: false, synchronizeRenderSize: false, dynamicLowRes: false, rasterizeScene: false, renderDelay: 0, fadeDuration: 0, minSamples: 1, bounces: 7, filterGlossyFactor: .35 });
-  tracer.tiles.set(2, 2); tracer.textureSize.setScalar(small ? 1024 : 2048);
+  tracer.tiles.setScalar(Math.max(2, Math.ceil(Math.sqrt(width * height / 6e5))));   // short steps, whatever the size
+  tracer.textureSize.setScalar(small ? 1024 : 2048);
   const cam = new PhysicalCamera(camera.fov, camera.aspect, camera.near, camera.far); cam.position.copy(camera.position); cam.quaternion.copy(camera.quaternion); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-  cam.bokehSize = 3500; cam.focusDistance = dist;                       // a lens opening of 3.5 mm: sharp overall, soft only in close-ups
+  cam.bokehSize = 3500; cam.focusDistance = dist - camera.near;         // a lens opening of 3.5 mm: sharp overall, soft only in close-ups. The tracer measures from the near plane
   const env = scene.environment; scene.environment = sky; lights.forEach(l => { l.visible = false; });
   try { tracer._pathTracer.setSize(width, height); tracer.setScene(scene, cam); } finally { scene.environment = env; lights.forEach(l => { l.visible = true; }); }
-  return { step: () => tracer.renderSample(), get samples() { return tracer.samples; }, get texture() { return tracer.target.texture; } };
+  return { step: () => tracer.renderSample(), done: () => renderer.readRenderTargetPixelsAsync(tracer.target, 0, 0, 1, 1, new Float32Array(4)), get samples() { return tracer.samples; }, get texture() { return tracer.target.texture; } };
 }

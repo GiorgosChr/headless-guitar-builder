@@ -8,7 +8,7 @@ const P = o => new THREE.MeshPhysicalMaterial(o), lin = (r, g, b) => new THREE.C
 const TILE = 10, SURFACES = {
   blasted: ['vn(p * 15., 15.) * .55 + vn(p * 33. + 3.7, 33.) * .45', .0032, '.93 + .07 * vn(p * 15., 15.)'],
   brushed: ['vn(vec2(p.x * .5, p.y * 18.), vec2(.5, 18.)) * .6 + vn(vec2(p.x * 1.5, p.y * 33.) + 5.3, vec2(1.5, 33.)) * .4', .004, '.8 + .2 * vn(vec2(p.x * .5, p.y * 18.), vec2(.5, 18.))'],
-  polished: ['vn(p * .5, .5)', .004, '.7 + .3 * smoothstep(.25, .8, vn(p * .3, .3) * .6 + vn(p * 1.5 + 2.1, 1.5) * .4)'],
+  polished: ['0.', 0, '.7 + .3 * smoothstep(.25, .8, vn(p * .3, .3) * .6 + vn(p * 1.5 + 2.1, 1.5) * .4)'],
   peel: ['vn(p * 1.5, 1.5) * .65 + vn(p * 3.5 + 1.3, 3.5) * .35', .012, '1.'],
   moulded: ['vn(p * 7., 7.) * .5 + vn(p * 17. + 8.1, 17.) * .5', .005, '.9 + .1 * vn(p * 5., 5.)'],
 };

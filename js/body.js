@@ -146,12 +146,16 @@ const grow = (o, r) => o.map((p, i) => {      // offset outwards
 });
 
 export function bodyMesh(s, L, surf, holes) {
-  const { frame: F, rails, near } = surf, raw = sink(), wood = sink(), side = sink(), suv = [], shift = (L.n - 6) * 5.25 * .85, hollow = s.fhole !== 'none', grid = [];
+  const { frame: F, rails, near } = surf, raw = sink(), wood = sink(), side = sink(), suv = [], shift = (L.n - 6) * 5.25 * .85, hollow = s.shape === 'salen' && s.fhole !== 'none', grid = [];
   const cuts = [...holes, ...hollow ? [{ side: 'top', outline: fhole(shift), depth: SHELL, through: true }] : []].map(c => {
-    const o = c.outline.map(p => [p[0], p[1]]); if (o.reduce((v, p, i) => v + o.at(i - 1)[0] * p[1] - p[0] * o.at(i - 1)[1], 0) < 0) o.reverse(); return { ...c, poly: grow(o, LIP), skin: c.through ? wood : c.depth > DEEP ? raw : null };
+    const o = c.outline.map(p => [p[0], p[1]]); if (o.reduce((v, p, i) => v + o.at(i - 1)[0] * p[1] - p[0] * o.at(i - 1)[1], 0) < 0) o.reverse(); return { ...c, poly: grow(o, LIP), skin: c.through ? wood : c.depth > DEEP && !c.painted ? raw : null };
   });
   for (let r = 0, y = L.bottom; y < L.bottom + 440; y += 4.4, r++) for (let x = -200 + r % 2 * 2.5; x < 200; x += 5) { const q = near(x, y); if (q.d > 3) grid.push({ x, y, q }); }
-  const top = face(F, rails.top, surf.top, 1, cuts.filter(c => c.side !== 'back'), near, grid), back = face(F, rails.back, surf.back, -1, cuts.filter(c => c.side === 'back'), near, grid);
+  const fine = side => {                         // rows of points along the facet edges take the place of the grid there
+    const p = surf.creases[side].flatMap(([x, y, u, v, wall = 0]) => [-3, -1.5, 0, 1.5, 3, ...Array.from({ length: Math.ceil(wall / 1.6) }, (_, i) => 3 + 1.6 * (i + 1))].map(d => ({ x: x + u * d, y: y + v * d, q: near(x + u * d, y + v * d) }))).filter(p => p.q.d > 3), taken = new Set(), cell = (p, i = 0, j = 0) => `${Math.floor(p.x / 2.2) + i},${Math.floor(p.y / 2.2) + j}`;
+    for (const a of p) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) taken.add(cell(a, i, j)); return [...p, ...grid.filter(a => !taken.has(cell(a)))];
+  };
+  const top = face(F, rails.top, surf.top, 1, cuts.filter(c => c.side !== 'back'), near, fine('top')), back = face(F, rails.back, surf.back, -1, cuts.filter(c => c.side === 'back'), near, fine('back'));
   // sides, lowered where a hole runs out of the body
   const rim = (S, R) => i => S.p[3 * i * R.P.length + 2], zt = rim(top, rails.top), zb = rim(back, rails.back);
   for (let i = 0; i < F.m; i++) {
