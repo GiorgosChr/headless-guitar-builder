@@ -145,9 +145,9 @@ export const SECTIONS = [
     G('hand', 'Orientation', 'chips', 'Right-handed; Left-handed'),
     G('strings', 'Strings', 'chips', ['6', '7', '8', '9'].map(n => ({ id: n, name: n })), { def: '7' }),
     G('scaleType', 'Scale', 'chips', 'Multiscale; Fixed'),
-    G('multi', 'Multiscale length (bass–treble)', 'chips', scales([[25.5, 25], [26.25, 25.5], [26.5, 25.5], [27, 25.5], [27.5, 26], [28, 26], [28.5, 27], [30, 28]]), { def: '26.5-25.5', when: is('scaleType', 'multiscale') }),
+    G('multi', 'Multiscale length (bass–treble)', 'chips', scales([[26.5, 25.5], [27, 25.5], [27, 26.5]]), { def: '26.5-25.5', when: is('scaleType', 'multiscale') }),
     G('perp', 'Perpendicular fret', 'chips', ['5', '7', '9', '12'].map(n => ({ id: n, name: n })), { when: is('scaleType', 'multiscale'), def: '9' }),
-    G('fixed', 'Fixed scale length', 'chips', scales([24.75, 25, 25.5, 26.5, 27, 29, 30].map(v => [v, v])), { when: is('scaleType', 'fixed'), def: '25.5' }),
+    G('fixed', 'Fixed scale length', 'chips', scales([25.5, 26.5, 27].map(v => [v, v])), { when: is('scaleType', 'fixed'), def: '25.5' }),
   ]],
   ['Body', [
     G('joint', 'Construction', 'chips', 'Bolt-on; Set neck; Neck-through'),
@@ -194,7 +194,7 @@ export const SECTIONS = [
   ['Fretboard', [
     G('board', 'Fretboard wood', 'wood', BOARD_WOODS, { def: 'palemoon-ebony' }),
     G('treat', 'Fretboard treatment', 'swatch', [...TINTS, ...L('Black Denim #2c3036; Painted White #f2f0ea')]),
-    G('frets', 'Fret count', 'chips', ['21', '22', '24', '27', '32'].map(n => ({ id: n, name: n, when: n === '32' ? s => s.puLay === 'h' : undefined })), { def: '24', hint: '32 frets need the bridge-pickup-only layout.' }),
+    G('frets', 'Fret count', 'chips', ['22', '24'].map(n => ({ id: n, name: n })), { def: '24' }),
     G('wire', 'Fret colour', 'chips', 'Stainless Steel #c9ccd1; Gold #d1a344'),
     G('inlay', 'Inlay shape', 'select', 'Staggered Offset Dots; Offset Dots (bass side); Centre Dots; Staggered Offset Rings; Centre Rings; Blocks; Diamonds; Hexagons; Crescent Moons; Crescent Moon + Staggered Dots; Yin Yang; Neo Circle (12th); Acrylic Fret Lines; Acrylic Fret Lines + Dots; None (side dots only)'),
     G('inlayMat', 'Inlay material', 'swatch', INLAY_MATS, { when: s => s.inlay !== 'none-side-dots-only' }),
