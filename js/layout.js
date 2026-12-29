@@ -68,7 +68,7 @@ export function layout(s) {
   L.head = headLayout(s, n, nut);
   L.strapButtons = sal ? [{ x: -87 - (n - 6) * 5.4, Y: -111, angle: Math.PI - .1 }, { x: -106 - (n - 6) * 5.4, Y: 276, angle: 0 }] : [{ x: -76 - (n - 6) * 5.4, Y: -120, angle: Math.PI - .1 }, { x: -131 - (n - 6) * 5.4, Y: 282, back: true }];   // the Boden has its upper one on the back of the horn
   L.jack = { x: (sal ? 141 : 148) + e, Y: 2 };                              // front jack; the side jack sits on the nearest edge below it
-  // Strat-style cup on the bass side of the back, where the Kyber has it. angle = long axis from +X, the plug leaves along it: up and towards the tail when the guitar is played
+  // Angled cup on the bass side of the back, where the Kyber has it. angle = long axis from +X, the plug leaves along it: up and towards the tail when the guitar is played
   L.backJack = { x: (sal ? -84 : -82) - (n - 6) * 5.4, Y: -36, angle: .82 + Math.PI, length: 88, width: 31 };
   // Neck bolts, placed as on the real guitars: four, five with 7 strings, six from 8
   const bolt = (u, Y) => [u * halfAt(Y), Y], y0 = clamp(end + 30, 172, 195);

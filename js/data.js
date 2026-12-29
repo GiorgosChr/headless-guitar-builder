@@ -216,7 +216,7 @@ export const SECTIONS = [
     G('switch', 'Pickup selector', 'chips', '5-Way Blade; Slim-line 5-Way; 3-Way Toggle; None'),
     G('tipCol', 'Selector cap', 'chips', 'Black #121214; White #f0eee8; Cream #ead9ae; Match Hardware', { when: s => s.switch !== 'none' }),
     G('mini', 'Extra switches', 'chips', [['none', 'None', 0], ['one', 'One mini switch', 1], ['two', 'Two mini switches', 2], ['kill', 'LED kill switch', 1]].map(([id, name, k]) => ({ id, name, k }))),
-    G('jack', 'Output jack', 'chips', 'Angled cup on the back (Strat style); Side; Front (flush)'),
+    G('jack', 'Output jack', 'chips', 'Angled, on the back; Side; Front (flush)'),
   ]],
   ['Hardware', [
     G('hw', 'Hardware colour', 'swatch', HW),
