@@ -4,6 +4,7 @@ import { createViewer } from './scene.js';
 import { createGuitar } from './guitar.js';
 import { loadWoods, woodSwatch } from './woods.js';
 import { filmSwatch } from './electronics.js';
+import { sectionSwatch } from './neck.js';
 
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -49,7 +50,7 @@ const says = change => Object.entries(change).map(([k, v]) => { const g = GROUPS
 const flat = o => { const c = el('canvas', { width: 3, height: 2 }), g = c.getContext('2d'); g.fillStyle = o.tex ? o.c[0] : WOODS[o.wood || o.id].a; g.fillRect(0, 0, 3, 2); return c; };   // without WebGL
 const thumbs = new Map(), lazy = new IntersectionObserver(es => es.forEach(async ({ isIntersecting, target: c }) => {
   if (!isIntersecting) return; lazy.unobserve(c);
-  const o = c.option, k = JSON.stringify([o.wood || o.id, o.stripes]); if (!thumbs.has(k)) thumbs.set(k, (async () => (o.tex ? filmSwatch : woodSwatch)(o))().catch(() => flat(o)));
+  const o = c.option, k = JSON.stringify([o.wood || o.id, o.stripes]); if (!thumbs.has(k)) thumbs.set(k, (async () => (o.tex ? filmSwatch : o.section ? sectionSwatch : woodSwatch)(o))().catch(() => flat(o)));
   const src = await thumbs.get(k); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
 }), { rootMargin: '300px' });
 let thumbsReady; const woodsLoaded = new Promise(r => { thumbsReady = r; });
@@ -123,14 +124,6 @@ const VIEWS = [['front', 'Front'], ['back', 'Back'], ['hero', 'Angled'], ['bass'
 const go = id => viewer?.view(id);
 $('#views').append(...VIEWS.map(([id, name]) => el('button', { type: 'button', textContent: name, onclick: () => go(id) })));
 for (const b of $$('#stills button')) b.onclick = () => go(b.dataset.view);
-// Ray-traced photo of the current view. Anything that moves or changes the guitar ends it.
-const photoBar = on => { $('#photo').hidden = !on; $('#views').hidden = on; };
-$('#views').append(el('button', { type: 'button', id: 'snap', textContent: 'Photo', title: 'Ray-trace this view for the most realistic picture', onclick: () => {
-  photoBar(true); $('#hint').className = 'done'; $('#traced').removeAttribute('value'); $('#keep').disabled = true; $('#photo label').textContent = 'Ray tracing';
-  viewer.photo(p => { photoBar(p !== null); if (p !== null) { $('#traced').value = p; $('#keep').disabled = false; if (p === 1) $('#photo label').textContent = 'Photo ready'; } }).catch(e => { console.error(e); viewer.endPhoto(); photoBar(false); say("Couldn't ray-trace this view."); });
-} }));
-$('#leave').onclick = () => { viewer.endPhoto(); photoBar(false); };
-$('#keep').onclick = async () => save(await viewer.photoBlob(), file('photo.png'));
 
 const press = key => $('#canvas').dispatchEvent(new KeyboardEvent('keydown', { key })), level = $('#level');
 $('#closer').onclick = () => press('+'); $('#further').onclick = () => press('-'); $('#fit').onclick = () => viewer?.view('hero', { keep: true });
@@ -151,7 +144,7 @@ const LOOK = [
   ['topType top grade match splat splatStyle flake flakeStyle guard', 'front', () => on(1)], ['edges binding fhole', 'body', () => on(1), 1500],
   ['finish trans burst solid metal sparkle special customColor customKind', 'front', () => on(onBack(/^match-top/))], ['coat', () => /body/.test(S.coat) ? 'back' : 'front', () => on(/body/.test(S.coat) ? -1 : onBack(/^match-top/))], ['cali caliW edge edgeW', 'front', () => on(onBack(/with-bursts/))],
   ['rear cover', 'back', () => on(-1)], ['tremCover', 'back', () => [[0, 36, -42, -1]]],
-  ['neck profile neckFin', 'back', () => [[0, L.end + 200, -20, -1]]], ['tip overlay headFin nut hpiece', 'head', () => [[0, L.nut.Y + 12, 8, 1]], 900],
+  ['profile', 'neck', () => [[0, L.fretAt(6, 0), -20, -1]], 1100], ['neck neckFin', 'back', () => [[0, L.end + 200, -20, -1]]], ['tip overlay headFin nut hpiece', 'head', () => [[0, L.nut.Y + 12, 8, 1]], 900],
   ['board treat', 'front', () => fret(12)], ['wire inlay inlayMat boardBind scallop', 'board', () => fret(12), 1300], ['side', 'dots', () => fret(12, 0, -1), 800],
   ['pu puLay puCover mount', 'body', () => on(1, 40, 70), 1500], ['puMetal bobOut bobIn poles poleCol puSolid puSingle rods aged', 'pickups', () => L.pickups.map(p => [0, p.Y, 0, 1]), 700], ['controls knob switch tipCol mini', 'controls', () => [...L.knobs, L.switch].map(({ x, Y }) => [x, Y, 5, 1]), 900],
   ['jack', 'jack', () => [/back/.test(S.jack) ? [L.backJack.x, L.backJack.Y, -42, -1] : [L.jack.x - 12, -14, -21, 0, 1]], 900], ['truss', 'truss', () => S.truss === 'wheel' ? [[0, L.end - 6, 5, 1]] : [[0, L.nut.Y + L.head.length, -1, 0]], 260],
@@ -207,7 +200,7 @@ $('#txt').onclick = () => { commit(); save(new Blob([specs(S).map(([t, r]) => `$
 const dialog = $('#export'), form = $('#export form'), SHOTS = Object.fromEntries([...VIEWS, ['now', 'View on screen now'], ['list', 'Build sheet']]), GAP = .03;
 $('#shots').append(...Object.entries(SHOTS).slice(0, -1).map(([id, name]) => el('label', {}, el('input', { type: 'checkbox', name: 'view', value: id, checked: id === 'front' || id === 'back' }), name)));
 if (matchMedia('(pointer: coarse)').matches) form.elements.size.value = 2048;
-$('#png').onclick = () => { viewer.endPhoto(); photoBar(false); dialog.showModal(); };
+$('#png').onclick = () => dialog.showModal();
 $('#cancel').onclick = () => dialog.close();
 form.oninput = () => { const d = new FormData(form); $('#make').disabled = !d.has('view') && !d.has('list'); };
 
@@ -232,16 +225,16 @@ function list(g, x, y, w, h, ink) {
 }
 let job = 0; dialog.onclose = () => { job++; };                                   // closing the dialog cancels what it was making
 form.onsubmit = async e => {
-  e.preventDefault(); const d = new FormData(form), ids = d.getAll('view'), sheet = d.has('list'), traced = d.has('traced'), back = d.get('back'), me = ++job, start = performance.now();
+  e.preventDefault(); const d = new FormData(form), ids = d.getAll('view'), sheet = d.has('list'), back = d.get('back'), me = ++job;
   const pages = d.get('as') === 'one' ? [arrange(ids, sheet)] : [...ids.map(id => ({ name: slug(SHOTS[id]), w: viewer.aspect(id), h: 1, boxes: [{ id, x: 0, y: 0, w: viewer.aspect(id), h: 1 }] })), ...(sheet ? [arrange([], true)] : [])], total = pages.flatMap(p => p.boxes).length;
-  let done = 0; const tell = (id, p = 0) => { const f = (done + p) / total, left = (performance.now() - start) * (1 - f) / f / 1000; $('#made').value = f; $('#making').textContent = `${SHOTS[id]}${total > 1 ? `, ${done + 1} of ${total}` : ''}${traced && p > .03 ? `, ${left > 90 ? Math.round(left / 60) + ' min' : Math.ceil(left / 5) * 5 + ' s'} left` : ''}`; return me === job; };
+  let done = 0; const tell = id => { $('#made').value = done / total; $('#making').textContent = SHOTS[id] + (total > 1 ? `, ${done + 1} of ${total}` : ''); };
   $('#choices').disabled = $('#make').disabled = true; $('#making').hidden = $('#made').hidden = false; $('#cancel').focus();
   try {
     for (const page of pages) {
       const k = d.get('size') / Math.max(page.w, page.h), c = el('canvas', { width: Math.round(page.w * k), height: Math.round(page.h * k) }), g = c.getContext('2d'); if (back) { g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); }
       for (const b of page.boxes) {
         const [x, y, width, height] = [b.x, b.y, b.w, b.h].map(v => Math.round(v * k)); tell(b.id); await new Promise(r => setTimeout(r, 40)); if (back && page.boxes.length > 1 && b.id !== 'list' && b.w > b.h * .6) { g.fillStyle = back === '#000000' ? '#1b1c1e' : '#f1f1ef'; g.fillRect(x, y, width, height); }   // close-ups are cut by their frame, so they get a tile
-        if (b.id === 'list') list(g, x, y, width, height, back === '#000000' ? '#ececea' : '#1a1b1d'); else g.drawImage(await viewer.capture({ view: b.id, width, height, ...(traced && { samples: Math.min(500, Math.max(150, Math.ceil(1.1e9 / width / height))), traced: p => tell(b.id, p) }) }), x, y);
+        if (b.id === 'list') list(g, x, y, width, height, back === '#000000' ? '#ececea' : '#1a1b1d'); else g.drawImage(viewer.capture({ view: b.id, width, height }), x, y);
         if (me !== job) return; done++;
       }
       const blob = await new Promise(r => c.toBlob(r)); if (me !== job) return; save(blob, file(page.name + '.png'));

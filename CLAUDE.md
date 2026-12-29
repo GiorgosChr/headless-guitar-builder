@@ -2,7 +2,7 @@
 
 A website that shows a custom headless guitar in 3D: Strandberg Boden and Sälen bodies, with the options of Kiesel's builder and more. Live at https://giorgoschr.github.io/headless-guitar-builder/.
 
-GitHub Pages serves the root of `main`, so **a push to `main` publishes the site**. Plain ES modules: no build step, no framework, no packages. three.js r188 and a path tracer are in `vendor/`.
+GitHub Pages serves the root of `main`, so **a push to `main` publishes the site**. Plain ES modules: no build step, no framework, no packages. three.js r188 is in `vendor/`.
 
 ## Commands
 
@@ -10,8 +10,8 @@ GitHub Pages serves the root of `main`, so **a push to `main` publishes the site
 | --- | --- |
 | `node test.mjs` | Links, scale lengths, and overlapping parts in about 500 builds. 6 seconds, needs Node 22.15 or newer. Run it after every change. |
 | `node .claude/skills/look/shot.mjs '[{"view":"front"},{"s":"+top=koa","view":"body"}]'` | Pictures of any build from any side on one sheet. Look at them after every visible change. |
-| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,518 builds, 40 seconds). |
-| `node .claude/skills/look/page-test.mjs` | Uses the page like a visitor: links, dragging, touch, export, photo mode. |
+| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,520 builds, 40 seconds). |
+| `node .claude/skills/look/page-test.mjs` | Uses the page like a visitor: links, dragging, touch, export. |
 | `python3 -m http.server` | Opens the site locally. Modules don't load from `file://`. |
 
 The details are in three skills: `look` (pictures and tests), `edit-guitar` (options, woods, finishes, parts, measurements and their sources) and `publish` (commit, push, check the live site, release).
@@ -21,12 +21,15 @@ The details are in three skills: `look` (pictures and tests), `edit-guitar` (opt
 Settled while the first version was built. Keep to it unless the owner says otherwise.
 
 **What it is for**
-- Looking at a build, not ordering one. An option stays only if it changes how the guitar looks. Removed for that reason: string and fret specs, chambering, strap pin choices.
+- A visual reference for custom guitars: for looking at a build, not ordering one. An option stays only if it changes how the guitar looks. Removed for that reason: string and fret specs, chambering, strap pin choices.
 - As realistic as possible: real proportions and colours, nothing overlapping or floating. No logos anywhere on the guitar.
+- No ray tracing. There was a ray-traced photo mode; the owner had it removed.
 - Headless only.
 - Extra custom-shop features: suggest them first, then add only what the owner picks.
 
 **The guitar**
+- The body blank is 1 or 2 pieces.
+- Four neck profiles: rounded C, rounded D, asymmetric C and asymmetric V. The asymmetric C works like Strandberg's EndurNeck, with a thumb flat that runs from the bass side at the nut to the treble side at the body. The ridge of the V stays on the bass side.
 - 22 or 24 frets. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
 - On a fixed scale the wood ends in a straight edge behind the bridge, like the Boden Essential; on a multiscale the edge is slanted. The tuner knobs hang behind the wood, never over it.
 - Strandberg's sculpted heel, with visible bolts on bolt-on necks.
@@ -69,7 +72,6 @@ On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurf
 | `js/finish.js` | Body finish in two passes: the bare wood, then everything sprayed on it |
 | `js/bake.js`, `js/materials.js`, `js/parts.js` | Shader to texture; metals and plastics; geometry helpers |
 | `js/scene.js` | Lights, camera, mouse and touch, stills. Its first lines document the viewer |
-| `js/photo.js` | Ray-traced photo mode, loaded on first use |
 | `js/app.js` | The page: option panel, search, undo, automatic camera, export |
 
 ## Rules and traps
@@ -80,7 +82,7 @@ On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurf
 - Uvs of wooden parts are positions in mm (u = x, v = Y), so the grain runs on from part to part.
 - Everything that cuts into the body reports its hole in `routes()` of hardware.js or electronics.js. test.mjs checks those for overlaps.
 - test.mjs loads layout.js, hardware.js and electronics.js in Node, so loading them must not touch the page or the graphics card.
-- Stay on three.js r188: `patchChunks` in scene.js rewrites three's shaders and photo.js uses internals of the path tracer. `vendor/pathtracer/pathtracer.js` has local changes, listed on its first line.
+- Stay on three.js r188: `patchChunks` in scene.js rewrites three's shaders.
 - No new dependencies in the site. Third-party material needs an entry in `CREDITS.md`.
 - The repo is public. Reference photos, drawings and web pages are for looking and measuring only and never go in it, and neither do personal details, photo metadata or local paths.
 

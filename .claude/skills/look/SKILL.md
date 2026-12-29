@@ -1,6 +1,6 @@
 ---
 name: look
-description: See and test the guitar site. Takes pictures of any build from any angle, compares options, runs the page like a visitor (drag, touch, export, photo mode, links), builds every option to find errors, and retakes the README picture. Use after any change to the 3D model, an option, a finish or the page, whenever something looks wrong, and to run, launch, screenshot or test the site.
+description: See and test the guitar site. Takes pictures of any build from any angle, compares options, runs the page like a visitor (drag, touch, export, links), builds every option to find errors, and retakes the README picture. Use after any change to the 3D model, an option, a finish or the page, whenever something looks wrong, and to run, launch, screenshot or test the site.
 ---
 
 # Look at the guitar
@@ -22,7 +22,7 @@ Then open the printed file with the Read tool. A list can also come from a file:
 | Key | Meaning |
 | --- | --- |
 | `s` | The build. Empty: the one the site opens with. `a=b&c=d`: a link, everything else at its default. `+a=b`: the opening build with changes |
-| `view` | hero, front, back, bass, treble, body, bridge, head, heel, jack, controls, board, dots, pickups or truss |
+| `view` | hero, front, back, bass, treble, body, bridge, head, heel, neck, jack, controls, board, dots, pickups or truss |
 | `cam` | Instead of `view`: `{"az":25,"el":-18,"dist":420,"target":[40,-45,0]}`, degrees and mm. az 90 is the treble side, 180 the back |
 | `only` | Shows only some parts: `"neck,hardware"` (body, neck, hardware, electronics) |
 | `w`, `h`, `back` | Size in pixels and background colour |
@@ -39,7 +39,7 @@ Judge the pictures, don't just take them. Go close, look at front, back and edge
 | --- | --- |
 | Anything | `node test.mjs` |
 | Options, woods, finishes, parts | `node .claude/skills/look/sweep.mjs <group ids>`, without ids for all of them (40 seconds) |
-| The page, camera, mouse or export | `node .claude/skills/look/page-test.mjs`, or only some of `start drag touch export photo` |
+| The page, camera, mouse or export | `node .claude/skills/look/page-test.mjs`, or only some of `start drag touch export` |
 | The opening build or the look of the page | `node .claude/skills/look/preview.mjs`, which retakes `preview.jpg` for the README |
 
 `LIVE=1` in front of page-test.mjs tests the published site instead of these files.

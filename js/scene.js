@@ -1,15 +1,13 @@
 // Studio: renderer, lighting, camera, mouse spin and stills.
 // const viewer = await createViewer(canvas)   throws a readable Error when WebGL2 is missing
 //   setGuitar(root, L)                  show a model (again after every rebuild) and keep it framed
-//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | jack | controls | board | dots | pickups | truss
+//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | neck | jack | controls | board | dots | pickups | truss
 //   aspect(name)                        width / height of what that view frames
 //   zoomLevel, setZoom(level)           0 = whole guitar, 1 = closest (a few cm of it), even steps
 //   zoomBy(factor)                      1.3 = closer, 1 / 1.3 = further, towards the middle of the canvas
 //   onzoom = level => {}                the level changed, whoever changed it
 //   setCamera({ az, el, dist, target }) jump: degrees (az 90 = treble side, 180 = back), mm
 //   capture({ view | az, el, width, height, background, ortho, samples })   canvas with a finished still; view 'now' = the one on screen; background: css colour or null for transparent
-//                                       with traced: progress => {} it is ray-traced: a promise of the canvas, stopped early when the callback returns false
-//   photo(progress => {})               ray-trace the current view until something moves (progress null = over); photoBlob() saves it, endPhoto() leaves it
 //   setBackground('light' | 'dark')     backdrop behind the guitar
 //   invalidate()                        something changed: draw again (stops by itself once the picture has settled)
 //   render()                            draw a finished frame now (blocking; tests)
@@ -22,11 +20,11 @@ import * as THREE from 'three';
 import { setBakeRenderer } from './bake.js';
 
 const RAD = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
-const EXPOSURE = 1.78, AMBIENT = .45, TRACED = 1.78; export const ROOM = 1600;   // ROOM: distance of the softboxes from the guitar, mm
+const EXPOSURE = 1.78, AMBIENT = .45, ROOM = 1600;   // ROOM: distance of the softboxes from the guitar, mm
 
 // ---- Lighting ----
 // Softboxes: az/el in degrees seen from the guitar (the camera is at az 0), w/h in mm, L radiance (1 = lit white paper), key: share of the direct, shadow-casting light.
-export const BOXES = [
+const BOXES = [
   { az: -38, el: 27, w: 1200, h: 1450, L: 5.5, key: 1.75 },
   { az: -33, el: -13, w: 620, h: 1250, L: 2.2 },                            // a white panel: from the front it shows only in the forearm facet of a gloss body
   { az: 64, el: 6, w: 420, h: 1900, L: 3.6, key: .35 },
@@ -34,7 +32,7 @@ export const BOXES = [
   { az: 128, el: 12, w: 300, h: 1900, L: 6 },
   { az: 0, el: 86, w: 1800, h: 700, L: 1.5 },                               // weak: with light from the sides the strings gleam and the frets stay dark, as in product photos
 ];
-export const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
+const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
 function studioEnvironment(renderer) {
   const s = new THREE.Scene(), glsl = (fragmentShader, uniforms = {}, side = THREE.DoubleSide) => new THREE.ShaderMaterial({ side, uniforms, vertexShader: 'varying vec2 vUv; varying vec3 vDir; void main(){ vUv = uv; vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vUv; varying vec3 vDir;' + fragmentShader });
   // room: pale floor, dark ceiling, a dim wide glow behind the camera so gloss black still shows its surface
@@ -46,8 +44,6 @@ function studioEnvironment(renderer) {
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, 0, 10, 9000, { size: 512 }).texture; s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); return t;
 }
 
-const CURVE = `float x = min( c.r, min( c.g, c.b ) ); c -= x < .024 ? x - 20.8333 * x * x : .012; float p = max( c.r, max( c.g, c.b ) );
-	if ( p > .84 ) { float n = 1. - .0256 / ( p - .68 ); c = mix( c * n / p, vec3( n ), 1. - 1. / ( .15 * ( p - n ) + 1. ) ); }`;
 // ---- Shading model (global tweaks to three's chunks) ----
 // The softboxes light the guitar twice: as an image in the environment map (reflections) and as shadow-casting lights (diffuse).
 function patchChunks(centre) {
@@ -67,7 +63,8 @@ function patchChunks(centre) {
   swap('lights_physical_pars_fragment', 'clearcoatSpecularDirect += ccIrradiance * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );', '');
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', '');
   // tone map every sample before it is averaged, so bright metal edges stay smooth. Curve of Khronos PBR Neutral (keeps base colours, only compresses highlights), started later so that white paint stays white
-C.tonemapping_fragment = `{ vec3 c = gl_FragColor.rgb * ${EXPOSURE.toFixed(4)}; ${CURVE} gl_FragColor.rgb = c; }`;
+C.tonemapping_fragment = `{ vec3 c = gl_FragColor.rgb * ${EXPOSURE.toFixed(4)}; float x = min( c.r, min( c.g, c.b ) ); c -= x < .024 ? x - 20.8333 * x * x : .012; float p = max( c.r, max( c.g, c.b ) );
+	if ( p > .84 ) { float n = 1. - .0256 / ( p - .68 ); c = mix( c * n / p, vec3( n ), 1. - 1. / ( .15 * ( p - n ) + 1. ) ); } gl_FragColor.rgb = c; }`;
 }
 const ao = { map: { value: null }, centre: { value: 0 } };
 // Ambient occlusion only dims ambient light and reflections. The depth test keeps it from leaking across edges.
@@ -126,11 +123,9 @@ void main(){
 const BLUR_GLSL = `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tDiffuse, 0) - 1; vec2 c = texelFetch(tDiffuse, p, 0).rg; float s = 0., w = 0.;
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 t = texelFetch(tDiffuse, clamp(p + ivec2(i, j), ivec2(0), m), 0).rg; float k = exp(-abs(t.g - c.g) * 1.2); s += t.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0., 1.); }`;
 // To the screen: optional backdrop, sRGB, and a little noise so the dark gradients don't band. Output is premultiplied, or straight alpha for stills.
-const OUT_GLSL = `uniform sampler2D tDiffuse; uniform vec4 inner, outer; uniform vec2 size; uniform float straight, exposure; varying vec2 vUv;
+const OUT_GLSL = `uniform sampler2D tDiffuse; uniform vec4 inner, outer; uniform vec2 size; uniform float straight; varying vec2 vUv;
 vec3 encode(vec3 l){ return mix(l * 12.92, 1.055 * pow(max(l, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, l)); }
-void main(){ vec4 c = texture2D(tDiffuse, vUv); c.a = clamp(c.a, 0., 1.); vec3 l = c.a > 0. ? c.rgb / c.a : vec3(0.);
-  if (exposure > 0.) { vec3 c = l * exposure; ${CURVE} l = c; }     // only traced pictures arrive without it
-  l = encode(clamp(l, 0., 1.));
+void main(){ vec4 c = texture2D(tDiffuse, vUv); c.a = clamp(c.a, 0., 1.); vec3 l = encode(clamp(c.a > 0. ? c.rgb / c.a : vec3(0.), 0., 1.));
   vec4 b = mix(inner, outer, smoothstep(.1, 1.05, length((vUv - vec2(.5, .54)) * vec2(size.x / size.y, 1.) * 1.35)));
   float a = c.a + b.a * (1. - c.a), n = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
   vec3 p = l * c.a + b.rgb * b.a * (1. - c.a) + n * a; gl_FragColor = vec4(straight > .5 && a > 0. ? p / a : p, a); }`;
@@ -155,7 +150,7 @@ export async function createViewer(canvas) {
 
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Scene().add(quad), flatCam = new THREE.Camera(); quad.frustumCulled = false;
   const pass = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader, uniforms: { tDiffuse: { value: null }, ...uniforms }, ...extra });
-  const geo = geoMaterial(), aoPass = pass(AO_GLSL, { tDepth: { value: null }, tNormal: { value: null }, invProj: { value: new THREE.Matrix4() }, proj: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, centre: ao.centre, seed: { value: 0 }, slices: { value: 2 }, steps: { value: 6 } }), blurPass = pass(BLUR_GLSL), outPass = pass(OUT_GLSL, { inner: { value: new THREE.Vector4() }, outer: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, straight: { value: 0 }, exposure: { value: 0 } });
+  const geo = geoMaterial(), aoPass = pass(AO_GLSL, { tDepth: { value: null }, tNormal: { value: null }, invProj: { value: new THREE.Matrix4() }, proj: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, centre: ao.centre, seed: { value: 0 }, slices: { value: 2 }, steps: { value: 6 } }), blurPass = pass(BLUR_GLSL), outPass = pass(OUT_GLSL, { inner: { value: new THREE.Vector4() }, outer: { value: new THREE.Vector4() }, size: { value: new THREE.Vector2() }, straight: { value: 0 } });
   const mixPass = pass('uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }', {}, { blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor });
   const draw = (m, src, target) => { quad.material = m; if (src) m.uniforms.tDiffuse.value = src.texture; renderer.setRenderTarget(target); renderer.render(flat, flatCam); };
   const targets = (w, h, msaa = 4) => {
@@ -177,7 +172,7 @@ export async function createViewer(canvas) {
     renderer.setClearAlpha(0); mixPass.blendAlpha = 1 / (i + 1); renderer.autoClear = false; draw(mixPass, t.colour, t.sum); renderer.autoClear = true; cam.clearViewOffset();
   }
   let stats = {};
-  const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0, exposure = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.exposure.value = exposure; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
+  const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
   const prepare = () => scene.traverse(o => { if (!o.userData.noAO) for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } });
 
   // ---- Camera. `goal` is where it should be; `now` follows like a weight on a spring: that alone gives inertia, smooth zoom and animated views. ----
@@ -187,7 +182,7 @@ export async function createViewer(canvas) {
   const whole = w => [0, (L.top + L.bottom) / 2 - 2, -14, (L.top - L.bottom + 24) * 1.07, w];
   const VIEWS = {   // az, el, pivot x y z, height and width to fit
     hero: () => [28, 6, ...whole(wide)], front: () => [0, 0, ...whole(wide)], back: () => [180, 0, ...whole(wide)], bass: () => [-90, 0, ...whole(130)], treble: () => [90, 0, ...whole(130)],
-    body: () => [20, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300],
+    body: () => [20, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300], neck: () => [164, 46, 0, L.fretAt(6, 0), -10, 250, 110],
     bridge: () => [26, 26, 0, (L.bridge.front - L.bridge.tail - 18) / 2 - L.g.dy, 6, L.bridge.front + L.bridge.tail + 75, L.n * 10.5 + 80],
     head: () => [-26, 10, 0, L.nut.Y + L.head.length / 2 - 8, 2, L.head.length + 85, L.n * 7.2 + 60],
     jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : [100, 4, L.jack.x - 12, -14, -21, 125, 125],
@@ -236,8 +231,7 @@ export async function createViewer(canvas) {
 
   // ---- Loop: runs only while something moves or the picture is still refining ----
   const FINISHED = 72; let T, slow, shown, count = 0, last = 0, pending = 0, dirty = true, scale = 1, lag = 16, told = -1, backdrop = {}, lost = false;
-  let photo = null;                               // the traced picture on show, if any: whatever moves or changes the guitar ends it
-  const wake = () => { photo?.end(); const z = level(); if (Math.abs(z - told) > 1e-4) v.onzoom(told = z); if (!pending && !lost) { last = performance.now(); pending = requestAnimationFrame(tick); } };
+  const wake = () => { const z = level(); if (Math.abs(z - told) > 1e-4) v.onzoom(told = z); if (!pending && !lost) { last = performance.now(); pending = requestAnimationFrame(tick); } };
   function tick(t) {
     pending = 0; const dt = clamp(t - last, 1, 50) / 1000; last = t; if (!T) return;
     let moving = false; const w = 2 / ease, x = w * dt, decay = 1 / (1 + x + .48 * x * x + .235 * x * x * x);   // critically damped spring
@@ -279,22 +273,16 @@ export async function createViewer(canvas) {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; cancelAnimationFrame(pending); v.onError('The graphics card stopped drawing this page. Reload to carry on: your build is saved in the address.'); });
 
   let model; const still = camera.clone();
-  // The spare camera, set to a view of o.width x o.height, and its distance
+  // The spare camera, set to a view of o.width x o.height
   const aim = ({ view, az, el = 0, width, height, ortho }) => {
     const c = pose(az === undefined ? view : 'front', width / height); if (az !== undefined) Object.assign(c, { az, el }); let cam = still; cam.aspect = width / height;
-    if (ortho) { const h = Math.exp(c.far) * slope; cam = orthoCamera; Object.assign(cam, { left: -h * width / height, right: h * width / height, top: h, bottom: -h }); } return [cam, place(cam, c)];
+    if (ortho) { const h = Math.exp(c.far) * slope; cam = orthoCamera; Object.assign(cam, { left: -h * width / height, right: h * width / height, top: h, bottom: -h }); } place(cam, c); return cam;
   };
   // A finished picture on its own canvas
-  const develop = (t, { width, height, background }, exposure = 0) => {
-    const out = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), im = new ImageData(width, height); present(t, out, { straight: 1, exposure }); renderer.readRenderTargetPixels(out, 0, 0, width, height, im.data); renderer.setRenderTarget(null); out.dispose();
+  const develop = (t, { width, height, background }) => {
+    const out = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), im = new ImageData(width, height); present(t, out, { straight: 1 }); renderer.readRenderTargetPixels(out, 0, 0, width, height, im.data); renderer.setRenderTarget(null); out.dispose();
     const canvases = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width, height })), [a, b] = canvases.map(x => x.getContext('2d')); a.putImageData(im, 0, 0);
     if (background) { b.fillStyle = background; b.fillRect(0, 0, width, height); } b.setTransform(1, 0, 0, -1, 0, height); b.drawImage(canvases[0], 0, 0); return canvases[1];
-  };
-  // Ray-traces what look() = [camera, distance] sees, a few tiles per frame. onsample(texture, 0..1) runs after every full sample; it stops when that returns false or the next one starts
-  let rays = 0; const ray = async (look, width, height, samples, onsample) => {
-    const { trace } = await import('./photo.js'), me = ++rays; cancelAnimationFrame(pending); pending = 0;
-    const [cam, dist] = look(), job = trace({ renderer, scene, camera: cam, lights: lights.map(o => o.l), dist, width, height, small: matchMedia('(pointer: coarse)').matches });
-    for (let done = 0; done < samples && me === rays; await Promise.all([new Promise(requestAnimationFrame), job.done()])) { job.step(); job.step(); if (Math.floor(job.samples) > done) { done = Math.floor(job.samples); if (onsample(job.texture, Math.min(1, done / samples)) === false) return; } }
   };
   const v = {
     renderer, scene, camera, onError: console.error, onzoom() {},
@@ -312,19 +300,9 @@ export async function createViewer(canvas) {
     invalidate() { dirty = true; wake(); },
     resize() { const k = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * k), h = Math.round(canvas.clientHeight * k), fit = named || level() < .01 && 'hero'; if (!w || !h || T?.w === w && T?.h === h) return; renderer.setSize(w, h, false); T?.dispose(); slow?.dispose(); slow = null; scale = 1; T = targets(w, h); camera.aspect = w / h; if (fit) { v.view(fit, { keep: true }); jump(); } count = 0; wake(); },
     render(samples = FINISHED) { prepare(); dirty = false; seen = place(camera, now); shown = T; for (count = 0; count < samples; count++) sample(T, camera, count, false); present(T, null, backdrop); },
-    // Ray-traces the current view, finer and finer. onprogress: 0..1, then null once something ends the photo
-    async photo(onprogress, samples = 600) {
-      v.render(1); let last; const k = Math.min(1, Math.sqrt(2.4e6 / (T.w * T.h))), me = photo = { end() { photo = null; onprogress(null); }, show: () => present({ w: T.w, h: T.h, sum: { texture: last } }, null, { ...backdrop, exposure: TRACED }) };
-      await ray(() => [camera, seen], Math.round(T.w * k), Math.round(T.h * k), samples, (texture, p) => { if (photo !== me) return false; last = texture; me.show(); onprogress(p); });
-    },
-    get tracing() { return !!photo; },
-    endPhoto() { if (photo) wake(); },
-    photoBlob() { photo.show(); return new Promise(r => canvas.toBlob(r, 'image/png')); },
     capture(o) {
       o = { view: 'front', width: 700, height: 1600, samples: 24, ...o }; prepare();
-      const ready = (t, exposure) => { const c = develop(t, o, exposure); count = 0; wake(); return c; };
-      if (o.traced) { let last; return ray(() => aim(o), o.width, o.height, o.samples, (texture, p) => { last = texture; return o.traced(p); }).then(() => ready({ w: o.width, h: o.height, sum: { texture: last } }, TRACED)); }
-      const [cam] = aim(o), t = targets(o.width, o.height, 0); for (let i = 0; i < o.samples; i++) sample(t, cam, i, false); const c = ready(t); t.dispose(); return c;
+      const cam = aim(o), t = targets(o.width, o.height, 0); for (let i = 0; i < o.samples; i++) sample(t, cam, i, false); const c = develop(t, o); t.dispose(); count = 0; wake(); return c;
     },
     dispose() { cancelAnimationFrame(pending); lost = true; watch.disconnect(); T?.dispose(); slow?.dispose(); renderer.dispose(); },
   };

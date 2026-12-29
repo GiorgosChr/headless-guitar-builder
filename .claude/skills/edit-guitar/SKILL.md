@@ -14,7 +14,7 @@ description: Change how the guitar looks or what can be chosen. Add, change or r
 1. **`js/data.js`**: add it to its group in `SECTIONS`, or add a group with `G(id, label, ui, options, extras)`.
    - `ui` is `chips`, `swatch` (every option needs a colour or a wood), `wood`, `select`, `range` or `color`.
    - Options can be written `'Name #hex #hex; Name'`. The id is the slug of the name.
-   - Extras of a group: `def`, `when: s => …` (when it is shown), `hint`, `min` and `max`. Extras of an option: `when`, `also: { group: 'id' }` (set together with it), `from` (its thumbnail copies the choice of another group).
+   - Extras of a group: `def`, `when: s => …` (when it is shown), `hint`, `min` and `max`. Extras of an option: `when`, `also: { group: 'id' }` (set together with it), `from` (its thumbnail copies the choice of another group), `section` (its thumbnail is a cut through the neck, drawn by `sectionSwatch` in neck.js).
    - The `def` of a new group must look like the guitar did before, because every saved link gets it.
 2. **`deps`** of the part that draws it, or `FINISH_KEYS` in finish.js if it changes the lacquer or wood of the body.
 3. **The part**: use it in `build`. If it cuts into the body, return the hole from `routes()`.

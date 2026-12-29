@@ -32,7 +32,7 @@ img:not([src]) { visibility: hidden; }
 #view { position: relative; flex: 1; min-height: 0; background: var(--stage); border-block: 1px solid var(--line); }
 #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; outline-offset: -3px; }
 #canvas:active { cursor: grabbing; }
-#views, #photo { justify-content: center; align-items: center; padding: 11px 16px; } #views[hidden], #photo[hidden] { display: none; } #photo progress { width: clamp(80px, 20vw, 240px); }
+#views { justify-content: center; align-items: center; padding: 11px 16px; }
 #zoom { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 3px; }
 #zoom button { width: 42px; min-height: 36px; padding: 0; border: 0; font-size: 20px; line-height: 1; } #zoom button:hover { background: var(--line); }
 #zoom #fit { font-size: 14px; border-top: 1px solid var(--line); border-radius: 0; }

@@ -80,7 +80,10 @@ export function bodySurface(s, L) {
   };
   // lines along the facet edges, where the mesh needs extra points: [x, Y, direction across, how far the slope goes on (the heel's wall)]
   const arc = (x, Y, r, a, b) => { const m = Math.ceil(r * Math.abs(b - a) / 4); return Array.from({ length: m + 1 }, (_, i) => { const t = a + (b - a) * i / m; return [x + r * Math.cos(t), Y + r * Math.sin(t), Math.cos(t), Math.sin(t)]; }); };
-  const creases = { top: Array.from({ length: 60 }, (_, i) => { const t = i * 4 - 118; return [-104 - e - .159 / .987 * (t - 70), t, .987, .159]; }), back: [...arc(-218 - e, 115, R, -1.15, 1.15), ...bolted ? [...Array.from({ length: 24 }, (_, i) => [18 - 3.3 * i, 132.4 + 2.31 * i, .573, .819]), ...Array.from({ length: 24 }, (_, i) => [-58.5 - g, 180 + 2 * i, 1, 0, 12]), ...Array.from({ length: 18 }, (_, i) => [-6 + 2 * i, 143.5, 0, 1, 6]), ...Array.from({ length: 12 }, (_, i) => [30 + g + 1.5 * i, 139 + 1.67 * i, -.743, .669, 11])] : []] };
+  // Along the rounded corner of two lines, each given as u x + v Y = c
+  const bend = ([u, v, c], [U, V, C], wall) => Array.from({ length: 19 }, (_, i) => { const q = Math.cos(i * Math.PI / 36), r = Math.sin(i * Math.PI / 36), a = c + 12 - 12 * q, b = C + 12 - 12 * r, d = u * V - v * U, x = q * u + r * U, y = q * v + r * V, l = Math.hypot(x, y); return [(a * V - b * v) / d, (u * b - U * a) / d, x / l, y / l, wall]; });
+  const creases = { top: Array.from({ length: 60 }, (_, i) => { const t = i * 4 - 118; return [-104 - e - .159 / .987 * (t - 70), t, .987, .159]; }), back: [...arc(-218 - e, 115, R, -1.15, 1.15), ...bolted ? [...Array.from({ length: 20 + g / 3.3 }, (_, i) => [18 - 3.3 * i, 132.4 + 2.31 * i, .573, .819]), ...bend([.573, .819, 118.76], [1, 0, -58.5 - g], 5), ...Array.from({ length: 44 }, (_, i) => { const y = 201 + .7 * g + (i >> 1) * 2; return i % 2 ? [.206 * (y - 145) - 66.9 - 1.144 * g, y, .98, -.2] : [-58.5 - g, y, 1, 0]; }),      // top and foot of the wall
+    ...Array.from({ length: 13 + g / 2 }, (_, i) => [-6 + 2 * i, 143.5, 0, 1, 6]), ...bend([0, 1, 143.5], [-.743, .669, 70.78 - .743 * g], 8), ...Array.from({ length: 10 }, (_, i) => [38 + g + 1.5 * i, 148 + 1.67 * i, -.743, .669, 11])] : []] };
   // Distance from the flat seats that the edge treatment must not reach: the bridge at the tail notch, the control cover, the jack plate and the neck bolts on the back
   const J = s.jack.startsWith('angled') && L.backJack, plate = (x, Y) => {
     if (!J) return Infinity; const c = Math.cos(J.angle), q = Math.sin(J.angle), r = J.width / 2, m = J.length / 2 - r, a = (x - J.x) * c + (Y - J.Y) * q, b = (Y - J.Y) * c - (x - J.x) * q;
@@ -89,7 +92,7 @@ export function bodySurface(s, L) {
   const cover = (x, Y) => { const C = L.cover.outline; let q = Infinity; C.forEach((a, i) => { const b = C[(i + 1) % C.length], u = b[0] - a[0], v = b[1] - a[1], t = clamp(((x - a[0]) * u + (Y - a[1]) * v) / (u * u + v * v || 1), 0, 1); q = Math.min(q, Math.hypot(x - a[0] - u * t, Y - a[1] - v * t)); }); return q - 1.5; };
   const rail = (w0, a0, base, seat, extra = () => 0) => {
     const more = F.x.map((x, i) => extra(x, F.y[i])), w = ease(F, F.rho.map((r, i) => Math.min(Math.max(w0, more[i]), (more[i] > w0 ? .95 : .82) * r, Math.max(1.5, seat(F.x[i], F.y[i])))), 6).map((v, i) => Math.min(v, .95 * F.rho[i]));
-    const room = F.x.map((x, i) => (long && more[i] > w0 ? .64 : .4) * (top0(x, F.y[i]) - back0(x, F.y[i])));
+    const room = F.x.map((x, i) => (long && more[i] > w0 ? .64 : bolted ? .4 : .2) * (top0(x, F.y[i]) - back0(x, F.y[i])));
     return { w, a: w.map((v, i) => cap(a0 * (v / w0) ** (sculpted ? .5 : 1), room[i], .4)), w0, a0, base, P: profile(s.edges === 'beveled' && base === back0 ? 'rounded' : s.edges, w0, a0) };
   };
   const [bw, ba] = BACK_EDGE[s.edges], up = rail(EDGE_WIDTH[s.edges], TOP_DROP[s.edges], top0, (x, Y) => Math.abs(x) < flat - 8 && Y < -20 ? 2 : Infinity), down = rail(bw, ba, back0, (x, Y) => Math.min(plate(x, Y), cover(x, Y), ...L.bolts.map(b => Math.hypot(x - b[0], Y - b[1]) - 2.5)), roll);

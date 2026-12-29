@@ -33,7 +33,6 @@
       <div id="loading"><label for="progress">Setting up the 3D view</label><progress id="progress" max="3" value="0"></progress></div>
     </div>
     <div id="views" class="bar" role="group" aria-label="Camera views"></div>
-    <div id="photo" class="bar" hidden><label for="traced">Ray tracing</label><progress id="traced" max="1"></progress><button type="button" id="keep" disabled>Save photo</button><button type="button" id="leave">Back to 3D</button></div>
   </section>
   <form id="panel" aria-label="Options">
     <div id="finder">
@@ -65,7 +64,7 @@
       <fieldset class="group"><legend class="name"><span>Save as</span></legend><div class="opts chips"><label><input type="radio" name="as" value="one" checked>One picture</label><label><input type="radio" name="as" value="each">Separate files</label></div></fieldset>
       <fieldset class="group"><legend class="name"><span>Background</span></legend><div class="opts chips"><label><input type="radio" name="back" value="#e3e3e1" checked><i style="--c:#e3e3e1"></i>Studio grey</label><label><input type="radio" name="back" value="#ffffff"><i style="--c:#fff"></i>White</label><label><input type="radio" name="back" value="#000000"><i style="--c:#000"></i>Black</label><label><input type="radio" name="back" value="">Transparent</label></div></fieldset>
       <fieldset class="group"><legend class="name"><span>Long side</span></legend><div class="opts chips"><label><input type="radio" name="size" value="2048">2K (2048 px)</label><label><input type="radio" name="size" value="4096" checked>4K (4096 px)</label></div></fieldset>
-      <div class="ticks"><label><input type="checkbox" name="list">Add the build sheet</label><label><input type="checkbox" name="traced">Ray-trace (takes minutes)</label></div>
+      <div class="ticks"><label><input type="checkbox" name="list">Add the build sheet</label></div>
     </fieldset>
     <div class="bar"><p id="making" role="status" hidden></p><progress id="made" aria-label="Export progress" hidden></progress><button type="button" id="cancel">Cancel</button><button id="make" class="main">Export</button></div>
   </form>

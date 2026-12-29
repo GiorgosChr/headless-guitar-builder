@@ -156,7 +156,7 @@ export const SECTIONS = [
   ['Body', [
     G('joint', 'Construction', 'chips', 'Bolt-on; Set neck; Neck-through'),
     G('body', 'Body wood', 'wood', BODY_WOODS, { def: 'swamp-ash' }),
-    G('pieces', 'Body blank', 'chips', 'Standard 2-piece; 1-Piece; 3-Piece'),
+    G('pieces', 'Body blank', 'chips', [{ id: '1-piece', name: '1-piece' }, { id: 'standard-2-piece', name: '2-piece' }], { def: 'standard-2-piece' }),
     G('topType', 'Top', 'chips', [{ id: 'veneer', name: 'Veneer (0.6 mm)' }, { id: 'half', name: 'Laminate cap (1/4")' }, { id: 'none', name: 'No top (body wood)' }], { hint: 'The thickness shows on the sides, unless they are painted.' }),
     G('top', 'Veneer / top wood', 'wood', TOP_WOODS, { def: 'poplar-burl', when: hasTop }),
     G('grade', 'Figure grade', 'chips', 'Standard; 5A; 7A', { when: hasTop, def: '5a' }),
@@ -189,7 +189,7 @@ export const SECTIONS = [
   ]],
   ['Neck', [
     G('neck', 'Neck wood', 'wood', NECKS, { def: '3-piece-maple-pinstriped-walnut-stripe' }),
-    G('profile', 'Neck profile', 'chips', 'EndurNeck style (trapezoidal); Rounded C'),
+    G('profile', 'Neck profile', 'wood', [{ id: 'rounded-c', name: 'Rounded C' }, { id: 'rounded-d', name: 'Rounded D' }, { id: 'endurneck-style-trapezoidal', name: 'Asymmetric C (EndurNeck style)' }, { id: 'asymmetric-v', name: 'Asymmetric V' }].map(o => ({ ...o, section: true })), { def: 'endurneck-style-trapezoidal', hint: 'Cut across at the nut, bass side on the left. The asymmetric C leans the other way at the body (dashed).' }),
     G('neckFin', 'Back of neck finish', 'chips', 'Raw / Satin; Tung Oil; Clear Satin; Clear Gloss; Painted Gloss (body colour); Painted Satin (body colour)'),
     G('tip', 'Head shape', 'chips', 'Strandberg style; Mini Kyber style; Flush'),
     // the face of the head; `also` makes a choice visible at once: the top comes with the finish of the body, other woods without paint

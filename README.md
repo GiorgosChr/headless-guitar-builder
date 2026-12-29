@@ -4,7 +4,7 @@
 
 ![The builder](preview.jpg)
 
-A 3D custom guitar builder: spin, zoom and move along the guitar, change every option, export any set of views (one picture or separate files) and share a build by link.
+A visual reference for custom headless guitars, in 3D: spin, zoom and move along the guitar, change every option, export any set of views (one picture or separate files) and share a build by link.
 
 - Run it locally: `python3 -m http.server`, then open http://localhost:8000
 - Check it: `node test.mjs`

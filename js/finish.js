@@ -49,7 +49,7 @@ vec3 edgeAt(vec2 q){ return texture(field, (q - frame.xy) / frame.zw).rgb; }`;
 
 // ---- pass 1: colour (alpha = roughness) and normal of the bare wood ----
 const BARE = WOOD_GLSL + COMMON + `
-uniform vec3 edges; uniform vec4 stripe[2]; uniform int lay, blank, capped, ash, koa; uniform ivec2 ashOn; uniform float amt, neckHalf, capT;
+uniform vec3 edges; uniform vec4 stripe[2]; uniform int lay, onePiece, capped, ash, koa; uniform ivec2 ashOn; uniform float amt, neckHalf, capT;
 // How deep the edge treatment (edges: width, depth, exponent; 0 = chamfer) has cut into the top at q. sunk: how far the facet lowers the rim there, fading out inwards
 float cutAt(vec2 q, out float sunk){
   float d = edgeAt(q).r; vec4 r = rim(texelFetch(field, ivec2((q - frame.xy) / frame.zw * vec2(textureSize(field, 0))), 0).b / len); float t = clamp(1. - d / r.w, 0., 1.), k = r.w / edges.x, a = edges.y * (edges.z > 2.1 ? sqrt(k) : k);
@@ -65,7 +65,7 @@ void bake(vec2 p){
     float f = abs(q.x) / neckHalf; slot = 1; P = vec3(q, 0.); glue = (1. - f) * neckHalf;
     for (int i = 0; i < 2; i++) if (stripe[i].y > 0.) { if (f >= stripe[i].x && f < stripe[i].y) slot = i + 2; glue = min(glue, min(stripe[i].x > 0. ? abs(f - stripe[i].x) : 9., abs(f - stripe[i].y)) * neckHalf); }
   } else {
-    float x = q.x; if (blank == 0) { glue = abs(x); if (x > 0.) q.y += 260.; x += x < 0. ? 173. : 24.; } else if (blank == 1) x += 40.; else { glue = abs(abs(x) - 48.); x += x < -48. ? 211. : x > 48. ? 331. : 0.; }
+    float x = q.x; if (onePiece == 1) x += 40.; else { glue = abs(x); if (x > 0.) q.y += 260.; x += x < 0. ? 173. : 24.; }
     if (neckHalf > 0.) glue = abs(abs(q.x) - neckHalf); P = vec3(x, q.y, z);
   }
   if (koa == 1) { vec3 e = edgeAt(q); if (face == 2 ? cut < bindH : e.r < bindW) { slot = 2; glue = 9.; P = vec3((face == 2 ? 0. : e.r) + 9., face == 2 ? p.x : e.b, cut); } }
@@ -166,7 +166,7 @@ const regionOf = (face, g) => face === 2 ? [0, 0, g.len, BODY_T] : [FRAME.x0, FR
 const bareWoods = lru(5), painted = {}, mats = Object.fromEntries(FACES.map(n => [n, new THREE.MeshPhysicalMaterial({ name: 'finish ' + n })]));
 function bareWood(s, L, g, face, F, bindW, bindH) {
   const onyx = F.mode === 'onyx', body = onyx ? 'swamp-ash' : s.body, top = onyx ? 'swamp-ash' : s.top, koa = +(s.binding === 'flamed-koa' && face !== 1), neck = face === 1 && s.joint === 'neck-through' ? opt(s, 'neck') : null, stripes = neck?.stripes || [], capped = +(s.topType !== 'none' && face !== 1);
-  const u = { face, bindW, bindH, koa, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), blank: ['standard-2-piece', '1-piece', '3-piece'].indexOf(s.pieces), edges: new THREE.Vector3(surface.EDGE_WIDTH[s.edges], surface.TOP_DROP[s.edges], { beveled: 0, sculpted: 2.35 }[s.edges] ?? 2),
+  const u = { face, bindW, bindH, koa, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), onePiece: +(s.pieces === '1-piece'), edges: new THREE.Vector3(surface.EDGE_WIDTH[s.edges], surface.TOP_DROP[s.edges], { beveled: 0, sculpted: 2.35 }[s.edges] ?? 2),
     capT: Math.max(s.topType === 'half' ? 6.35 : .6, /natural-top/.test(s.binding) ? Math.max(bindH, surface.TOP_DROP[s.edges]) + .1 : 0),      // a natural binding needs a top that deep
     amt: { standard: .75, '5a': 1.05, '7a': 1.35 }[s.grade], neckHalf: neck ? L.halfAt(0) : 0, ash: onyx ? 0 : ['none', 'antique-ash', 'blacked-out-ash', 'summer-ash'].indexOf(s.ash) };
   const ids = neck ? [body, neck.wood, ...stripes.map(t => t[0])] : [body, top, 'flamed-koa'];

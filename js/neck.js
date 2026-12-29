@@ -46,13 +46,21 @@ function cap(points, n) {
 
 // ---- shaft and head ----
 const WALL = 5, ARC = 9, FLAT = 60;
-const CURVE = 2.25;                                                       // superellipse exponent of the rounded C
+const ROUND = { 'rounded-c': 2.25, 'rounded-d': 3.4 };                     // exponent of a superellipse: the higher, the flatter the back and the fuller the shoulders
 // Cross-section from the bass edge round the back to the treble edge: [x, depth below the joint]. k: 0 at the nut .. 1 at the body
 // sq: 0 for the playing profile .. 1 for the square heel; the facets slide out to the corners
 function profile(kind, hw, D, k, sq = 0) {
-  if (kind === 'rounded-c') { const c = lerp(2 / CURVE, .12, sq), x = lerp(.66 * hw, hw - 2, sq); return { flat: [-x, x], p: range(100, 0, Math.PI).map(a => [-hw * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** c, D * Math.abs(Math.sin(a)) ** c]) }; }
-  const m = hw * lerp(-.24, .2, k), f = hw * .36, c = lerp(2.8, D - 2, sq), at = (x, sg) => lerp(x, sg * (hw - 2), sq), r = lerp(3, 1.5, sq), R = lerp(3.6, 1.5, sq), z = (1 - sq) * 1.1, flat = [at(m - f, -1), at(m + f, 1)];                           // trapezoid: the flat for the thumb drifts from the bass side at the nut to the treble side at the body
-  return { flat, p: fillet([[-hw, 0, 0], [-hw, c, r], [flat[0], D - z * k, R], [flat[1], D - z * (1 - k), R], [hw, c, r], [hw, 0, 0]], 4) };
+  const even = lerp(.66 * hw, hw - 2, sq), o = 1 - sq;
+  if (ROUND[kind]) { const c = lerp(2 / ROUND[kind], .12, sq); return { flat: [-even, even], p: range(100, 0, Math.PI).map(a => [-hw * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** c, D * Math.abs(Math.sin(a)) ** c]) }; }
+  // C: a flat for the thumb drifts from the bass side at the nut to the treble side at the body, its far edge a little lower. V: the ridge stays on the bass side
+  const v = kind === 'asymmetric-v', m = hw * (v ? -.24 : lerp(-.24, .2, k)), f = hw * (v ? .1 : .36), c = lerp(2.8, D - 2, sq), r = lerp(v ? 5 : 4.5, 1.5, sq), R = lerp(v ? 8 : 14, 1.5, sq), at = [lerp(m - f, 2 - hw, sq), lerp(m + f, hw - 2, sq)], z = v ? [k - 1, k - 1] : [1.1 * k, 1.1 * (1 - k)];
+  return { flat: v ? [-even, even] : at, p: fillet([[-hw, 0, 0], [-hw, c, r], [at[0], D - o * z[0], R], [at[1], D - o * z[1], R], [hw, c, r], [hw, 0, 0]], 4) };
+}
+// Picture of a profile for the option panel: cut across at the nut, with a dashed line where it differs at the body
+export function sectionSwatch({ id }) {
+  const c = Object.assign(document.createElement('canvas'), { width: 168, height: 112 }), g = c.getContext('2d'), w = 25, line = k => { g.beginPath(); for (const [x, d] of profile(id, w, 16, k).p) g.lineTo(x, d); }; g.translate(84, 42); g.scale(2.9, 2.9);
+  g.fillStyle = '#dcb67f'; line(0); g.fill(); if (/^endur/.test(id)) { g.lineWidth = .7; g.setLineDash([2, 1.6]); g.strokeStyle = '#a0a2a8'; line(1); g.stroke(); }
+  g.fillStyle = '#6b4632'; g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w, -5); g.quadraticCurveTo(0, -7.6, w, -5); g.lineTo(w, 0); g.fill(); return c;
 }
 const lengths = p => p.reduce((a, q, i) => (a.push(i ? a[i - 1] + Math.hypot(...q.slice(0, 3).map((v, k) => v - p[i - 1][k])) : 0), a), []);
 // Points of a profile that go with the points of the section of the head: corner to corner, evenly in between. l: lengths along that section

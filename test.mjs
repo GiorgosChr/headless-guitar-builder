@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (name, context, next) => name === 'three' ? { url: new URL('vendor/three/three.module.js', import.meta.url).href, shortCircuit: true } : name.startsWith('three/addons/') ? { url: new URL('vendor/three/addons/' + name.slice(13), import.meta.url).href, shortCircuit: true } : next(name, context) });
 globalThis.matchMedia = () => ({ matches: false });
-const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), electronics = await import('./js/electronics.js');
+const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js');
 
 // ---- options and links ----
 const d = D.defaults();
@@ -56,6 +56,11 @@ overlaps(D.decode(''));
 for (const tip of ids('tip')) for (const strings of ids('strings')) for (const hpiece of ids('hpiece')) for (const nut of ['bone', 'zero-fret']) for (const sc of scales) {
   const s = D.normalise({ tip, strings, hpiece, nut, ...sc }), { head: H, nut: { half } } = layout(s);
   for (const x of [.3 - half, 0, half - .3]) assert(inside(H.slab || H.outline, [x, H.base + H.k * x + H.lock - .2]), 'headpiece over the edge: #' + D.encode(s));
+}
+// the body covers the end of the neck, whose back lies at z = -16 there (heel in neck.js)
+for (const shape of ids('shape')) for (const strings of ids('strings')) for (const joint of ['bolt-on', 'set-neck']) {
+  const s = D.normalise({ shape, strings, joint }), L = layout(s), { back } = bodySurface(s, L), half = L.halfAt(230) - 3;
+  for (const [x, Y] of L.outline) if (Math.abs(x) < half && Y > L.end + 2) assert(back(x, Y) < -16, 'the neck pokes through the rim of the body: #' + D.encode(s));
 }
 for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
   const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };

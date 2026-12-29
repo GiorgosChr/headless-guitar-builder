@@ -1,4 +1,4 @@
-// Uses the page like a visitor: node .claude/skills/look/page-test.mjs [start drag touch export photo]   no names: all. LIVE=1: the published site instead of these files
+// Uses the page like a visitor: node .claude/skills/look/page-test.mjs [start drag touch export]   no names: all. LIVE=1: the published site instead of these files
 import fs from 'node:fs'; import path from 'node:path'; import { open, still, finish, SITE, OUT } from './lib.mjs';
 const cam = p => p.evaluate(() => { const { v, THREE } = T, c = v.camera, d = new THREE.Vector3(); c.getWorldDirection(d); return { pos: c.position.toArray(), az: Math.atan2(-d.x, -d.z) * 180 / Math.PI, el: Math.asin(-d.y) * 180 / Math.PI, level: v.zoomLevel }; });
 const middle = async p => { const r = await p.locator('#canvas').boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
@@ -45,10 +45,6 @@ const TESTS = {
     };
     const every = await p.locator('#shots input').evaluateAll(a => a.map(i => i.value));
     await run('front and back in 4K', { views: ['front', 'back'], size: '4096' }); await run('all views on one picture', { views: every }); await run('all views and the sheet as files', { views: every, as: 'each', list: true, back: '#ffffff' }); await run('transparent', { views: ['front', 'body'], back: '' }); await run('build sheet only, black', { views: [], list: true, back: '#000000' }); return [p];
-  },
-  async photo(check) {
-    const p = await open(); await p.getByRole('button', { name: 'Head', exact: true }).click(); await p.waitForTimeout(1500); await p.click('#snap'); await p.waitForFunction(() => document.querySelector('#traced').value >= .03, null, { timeout: 60000 }); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#keep')]), f = path.join(OUT, 'photo.png'); await d.saveAs(f); check(fs.statSync(f).size > 2e5, 'a ray-traced photo is saved');
-    const c = await middle(p); await p.mouse.move(...c); await p.mouse.down(); await p.mouse.move(c[0] + 90, c[1], { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500); check(await p.locator('#photo').isHidden(), 'dragging goes back to 3D'); return [p];
   },
 };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(TESTS), lines = {}; let bad = 0; console.log(SITE);
