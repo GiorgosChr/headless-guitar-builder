@@ -60,7 +60,7 @@ export function layout(s) {
     .map(([role, Y, k, sp], i) => kinds[i] && { role, kind: kinds[i], x: 0, Y, angle: fan * k, half: (n - 1) * sp }).filter(Boolean);
   // controls
   const e = (n - 6) * 5.3, k = opt(s, 'controls').k, V = COVER[s.shape], C = CONTROLS[s.shape];
-  const knobs = (k < 0 ? [C.two[1]] : k <= 2 ? C.two.slice(0, k) : C.more.slice(0, k)).map(([x, Y]) => ({ x: x + e, Y })), sw = k > 3 ? C.high : C.sw;
+  const knobs = (k === 1 ? [C.two[0].map((v, i) => (v + C.two[1][i]) / 2)] : k === 2 ? C.two : C.more.slice(0, k)).map(([x, Y]) => ({ x: x + e, Y })), sw = k > 3 ? C.high : C.sw;
   const minis = Array.from({ length: opt(s, 'mini').k }, (_, i) => ({ x: C.mini[0] + e - i * 5, Y: C.mini[1] + i * 18 }));
   const outline = bodyOutline(s.shape, n, g.tail), at = ([x, Y, r]) => [x + e, Y, r], [p, q] = [V.plate.at(-1), V.plate[0]], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0];
   const cover = { outline: fillet([mid, ...V.plate, mid].map(at), 4).slice(1), screws: V.screws.map(at) };

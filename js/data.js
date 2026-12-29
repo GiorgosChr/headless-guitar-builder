@@ -211,7 +211,7 @@ export const SECTIONS = [
     G('puTint', 'Wooden bobbin tint', 'swatch', TINTS, { when: s => /^wood-/.test(s.puColor) }),
     G('poles', 'Pole pieces', 'chips', 'Silver #c9ccd1; Black #0a0a0b; Gold #d1a344; Blades #9a9da2', { when: s => passive(s) || /s/.test(s.puLay) }),
     G('mount', 'Mounting', 'chips', 'Direct Mount; Black Bezels #17171a; Cream Bezels #e9d9ae'),
-    G('controls', 'Number of knobs', 'chips', [['1', '1 knob', 1], ['1r', '1 knob, rear position', -1], ['2', '2 knobs', 2], ['2s', '2 knobs, one stacked', 2], ['3', '3 knobs', 3], ['4', '4 knobs', 4]].map(([id, name, k]) => ({ id, name, k })), { def: '2' }),
+    G('controls', 'Number of knobs', 'chips', [['1', '1 knob', 1], ['2', '2 knobs', 2], ['2s', '2 knobs, one stacked', 2], ['3', '3 knobs', 3], ['4', '4 knobs', 4]].map(([id, name, k]) => ({ id, name, k })), { def: '2' }),
     G('knob', 'Knob style', 'chips', 'Metal; Metal, Abalone Top; Metal, White Pearl Top; Black Plastic #17171a; White Plastic #f0eee8; Cream Plastic #ead9ae; Tamarind Wood #8a5a34; Ebony #1d1817'),
     G('switch', 'Pickup selector', 'chips', '5-Way Blade; Slim-line 5-Way; 3-Way Toggle; None'),
     G('tipCol', 'Selector cap', 'chips', 'Black #121214; White #f0eee8; Cream #ead9ae; Match Hardware', { when: s => s.switch !== 'none' }),

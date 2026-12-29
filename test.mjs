@@ -26,6 +26,9 @@ near(L.strings[0].nut[1] - L.strings[0].saddle[1], 27 * 25.4); near(L.strings[n]
 near(L.fretAt(9, -20), L.fretAt(9, 20)); near(L.fretAt(12, L.strings[0].at(L.strings[0].nut[1] - 13.5 * 25.4)[0]), L.strings[0].nut[1] - 13.5 * 25.4);
 const F = layout(D.normalise({ scaleType: 'fixed', fixed: '25.5' })); near(F.fretAt(0, -20), F.fretAt(0, 20)); near(F.strings[0].saddle[1], -F.g.dy);
 
+// ---- a single knob sits midway between volume and tone ----
+for (const shape of ['boden', 'salen']) { const at = controls => layout(D.normalise({ shape, controls })).knobs, [v, t] = at('2'), [k, more] = at('1'); assert(!more); near(k.x, (v.x + t.x) / 2); near(k.Y, (v.Y + t.Y) / 2); }
+
 // ---- nothing overlaps: everything that sits in or on the body keeps its distance from the rest and from the edge ----
 const disc = (x, Y, r) => Array.from({ length: 24 }, (_, i) => [x + r * Math.cos(i * Math.PI / 12), Y + r * Math.sin(i * Math.PI / 12)]);
 const dense = o => o.flatMap((p, i) => { const q = o[(i + 1) % o.length], k = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.5) || 1; return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
