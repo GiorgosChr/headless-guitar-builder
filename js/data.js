@@ -134,12 +134,9 @@ const SINGLES = [...L('White #f9f5f2; Parchment #ece8dc; Cream #e7dbb5; Mint Gre
 export const HW = L('Black #1d1d20; Chrome #c9ccd1; Gold #d1a344; Nickel #b8b0a0; White #eceae4');
 export const TINTS = L('None; Black #15151a; Baked #6b3a18; Aqua #14a0ac; Blue #1c4fc0; Green #1c8a40; Pink #e84a94; Purple #6a2bab; Red #b01820');
 
-// ---- bridges. front, tail: mm from the saddles to the front edge, and back to where the tuner knobs start. Hipshot: from the maker's drawings; EGS style: measured on photos ----
+// ---- bridges, all by Hipshot and drawn from the maker's drawings. front, tail: mm from the saddles to the front edge, and back to where the tuner knobs start ----
 const BR = (name, front, tail, p) => ({ id: slug(name), name, front, tail, ...p });
-export const BRIDGES = [
-  BR('Hipshot Solo (individual bridges)', 7.8, 43, { solo: 1 }), BR('Hipshot Fixed (one-piece)', 5.5, 54.6), BR('Hipshot Tremolo', 7, 50.2, { arm: 1 }),
-  BR('EGS Rev7 style (individual)', 6, 45, { solo: 1, egs: 1 }), BR('EGS Arc style (individual)', 9.5, 41.7, { solo: 1, egs: 2 }), BR('EGS Arc Tilt style Tremolo', 13, 41.7, { arm: 1, egs: 2 }),
-];
+export const BRIDGES = [BR('Hipshot Solo (individual bridges)', 7.8, 43), BR('Hipshot Fixed (one-piece)', 5.5, 54.6), BR('Hipshot Tremolo', 7, 50.2, { arm: 1 })];
 
 // ---- groups. ui: chips | swatch | wood | select | range | color ----
 const is = (k, ...v) => s => v.includes(s[k]);
@@ -196,8 +193,8 @@ export const SECTIONS = [
     G('neckFin', 'Back of neck finish', 'chips', 'Raw / Satin; Tung Oil; Clear Satin; Clear Gloss; Painted Gloss (body colour); Painted Satin (body colour)'),
     G('tip', 'Head shape', 'chips', 'Strandberg style; Mini Kyber style; Flush'),
     // the face of the head; `also` makes a choice visible at once: the top comes with the finish of the body, other woods without paint
-    G('overlay', 'Head face', 'wood', [{ id: 'board', name: 'Continues the fretboard', from: 'board' }, { id: 'top', name: 'Matches the body top', from: 'top', also: { headFin: 'painted-body-colour' } }, { id: 'neck', name: 'Neck wood', from: 'neck' }, ...OVERLAY_WOODS].map(o => ({ also: { headFin: 'natural' }, ...o }))),
-    G('headFin', 'Head finish', 'chips', [{ id: 'natural', name: 'Natural' }, { id: 'painted-body-colour', name: 'Body finish' }, { id: 'black', name: 'Black' }]),
+    G('overlay', 'Head face', 'wood', [{ id: 'board', name: 'Continues the fretboard', from: 'board' }, { id: 'top', name: 'Matches the body top', from: 'top', also: { headFin: 'painted-body-colour' } }, { id: 'neck', name: 'Neck wood', from: 'neck' }, ...OVERLAY_WOODS].map(o => ({ also: { headFin: 'natural' }, ...o })), { when: s => s.hpiece !== 'hipshot-lowpro' }),
+    G('headFin', 'Head finish', 'chips', [{ id: 'natural', name: 'Natural' }, { id: 'painted-body-colour', name: 'Body finish' }, { id: 'black', name: 'Black' }], { when: s => s.hpiece !== 'hipshot-lowpro' }),
     G('truss', 'Truss rod access', 'chips', [{ id: 'head', name: 'In the end of the head (Strandberg style)' }, { id: 'wheel', name: 'Spoke wheel above the neck pickup' }]),
   ]],
   ['Fretboard', [
@@ -236,7 +233,7 @@ export const SECTIONS = [
   ['Hardware', [
     G('hw', 'Hardware colour', 'swatch', HW),
     G('bridge', 'Bridge system', 'chips', BRIDGES),
-    G('hpiece', 'Headpiece / string locks', 'chips', [{ id: 'hipshot-headpiece', name: 'Hipshot Headpiece', when: s => s.tip !== 'mini-kyber-style' }, { id: 'kyber-style-lock', name: 'Kyber style lock', when: is('tip', 'mini-kyber-style') }, ...L('Hipshot Solo Locks (individual); EGS style String Locks')]),
+    G('hpiece', 'Headpiece', 'chips', [{ id: 'hipshot-headpiece', name: 'Hipshot Traditional' }, { id: 'hipshot-lowpro', name: 'Hipshot LowPro', when: is('tip', 'flush') }], { hint: 'The smaller LowPro is screwed to the end of the neck, so it needs the flush head shape.' }),
     G('cover', 'Rear cavity cover', 'chips', [...L('Black'), { id: 'match-body', name: 'Matched grain (cut from the body)' }, ...L('Ebony; Purpleheart; Zebrawood; Roasted Flamed Maple')]),
     G('tremCover', 'Tremolo cover', 'chips', [...L('Black'), { id: 'match-body', name: 'Matched grain (cut from the body)' }, ...L('Ebony; Purpleheart; Roasted Flamed Maple; None')], { when: s => !!BRIDGES.find(b => b.id === s.bridge)?.arm }),
     G('guard', 'Pickguard', 'chips', 'None; Black Multi-Layer #17171a; Black Satin #242428; White #f2f0ea; White Pearloid #dfe2e2; Cream #ead9ae; Red Tortoise #7a2414; Mirror Gold #e0b850'),

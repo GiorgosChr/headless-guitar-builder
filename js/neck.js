@@ -68,7 +68,7 @@ function plateSection(e, zb, r) {
   return [...b, ...range(FLAT, 0, 1).slice(1, -1).map(k => [...mix(p.slice(0, 3), q.slice(0, 3), k), 0, 0, -1]), ...t];
 }
 
-const ROD = { r: 4.1, z: -3.8 };                                             // access hole in the head: radius and height of its middle, as on the real one
+const ROD = 4.1, rodZ = ({ head }) => head.style === 'short' ? head.face - .6 : -3.8;      // access hole in the head, as on the real one: radius, and height of its middle. The LowPro has a notch for it in its foot
 const tipY = (L, x) => Math.max(...L.head.outline.slice(1).map((q, i) => { const p = L.head.outline[i]; return (p[0] - x) * (q[0] - x) <= 0 ? lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0] || 1)) : -Infinity; }));      // where the head ends at x
 const LID = .5;                                                            // edge radius of the bare wood on top of the wave
 // Flat plate from z0 to z1 with softened upper edges. line: [{ p, n: outward normal, r: largest radius }]
@@ -76,17 +76,16 @@ const lid = (line, z0, z1, R) => {
   const rows = line.map(({ p, n, r: most = R }) => { const r = Math.min(R, most); return [[p[0], p[1], z0, n[0], n[1], 0], ...range(6, 0, Math.PI / 2).map(k => { const c = Math.cos(k), o = r * (1 - c); return [p[0] - n[0] * o, p[1] - n[1] * o, z1 - r + r * Math.sin(k), n[0] * c, n[1] * c, Math.sin(k)]; })]; });
   return mergeGeometries([sheet(rows), cap(rows.map(r => r.at(-1).slice(0, 3)), [0, 0, 1])]);
 };
-const FACE = JOINT + 5.3;                                                 // top of the veneer on the Mini Kyber head, 1 mm thick
 function shaftAndHead(s, L, surf) {
-  const { nut, head } = L, w = nut.half, out = head.outline, slope = head.k, wave = head.style === 'wave', ky = head.style === 'kyber', o = ky ? head.base - nut.Y : 0, joinY = wave ? head.join : 7.5 + o, startY = wave ? Infinity : ky ? o - 5 : 0;      // startY: where the outline of the head begins
+  const { nut, head } = L, w = nut.half, out = head.outline, slope = head.k, wave = head.style === 'wave', ky = head.style === 'kyber', short = head.style === 'short', o = ky || short ? head.base - nut.Y : 0, joinY = wave ? head.join : short ? head.length : 7.5 + o, startY = wave || short ? Infinity : ky ? o - 5 : 0;      // startY: where the outline of the head begins
   // outline with outward normals, local height above the nut and an edge radius that never exceeds the corner radius
   const zb = wave ? -14.8 : -11.5, R = wave ? 1.2 : 2.8, solid = s.overlay === 'neck', pts = out.map((p, i) => {
     const a = out[Math.max(i - 1, 0)], b = out[Math.min(i + 1, out.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = Math.atan2((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]), (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]));
     const y = p[1] - nut.Y - slope * p[0]; return { p, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], y, r: Math.min(R, turn < 0 ? .85 * l / 2 / -turn : R) };
   });
   for (const o of [pts, [...pts].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) q.r = Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])); });
-  // top of the walls: the wave is flat on top, with a slab of other wood on it unless the neck wood goes all the way up
-  const TOP = wave && solid ? head.face : JOINT, wallTop = q => wave ? TOP - (q.y < joinY - .01 ? 0 : LID) : ky && q.y >= o ? FACE - 1 : JOINT;
+  // top of the walls: the wave is flat on top, with a slab of other wood on it unless the neck wood goes all the way up. The Mini Kyber has 1 mm of veneer from the headpiece on
+  const TOP = wave && solid ? head.face : JOINT, wallTop = q => wave ? TOP - (q.y < joinY - .01 ? 0 : LID) : ky && q.y >= o ? head.face - 1 : JOINT;
   // body edge where the neck enters it
   const inBody = L.outline.filter(p => Math.abs(p[0]) < L.halfAt(230) + 1 && p[1] > L.end), Yb = Math.max(...inBody.map(p => p[1])), through = s.joint === 'neck-through';
   const yEnd = L.endAt(0) - nut.Y, yb = Yb - nut.Y, endSlope = L.endAt(1) - L.endAt(0), D12 = nut.Y - L.fretAt(12, 0);
@@ -99,18 +98,23 @@ function shaftAndHead(s, L, surf) {
     const o = sgn < 0 ? pts : [...pts].reverse(), i = Math.max(1, o.findIndex(q => q.y >= y)), a = o[i - 1], b = o[i], t = clamp((y - a.y) / (b.y - a.y || 1), 0, 1), f = smooth(startY, startY + 4, y), n = mix(a.n, b.n, t), l = Math.hypot(...n), p = mix(a.p, b.p, t);
     return { p: [lerp(sgn * h, p[0], f), p[1]], n: n.map(v => v / l), y, i, r: lerp(a.r, b.r, t) };
   };
-  const ys = [yEnd, yEnd + 1.5, ...range(Math.max(2, Math.round(((through ? line - .2 : heel.d) - yEnd) / 9)), yEnd + 6, through ? line - .2 : heel.d).slice(0, through ? undefined : -1), ...(through ? [line] : []), ...range(44, through ? line + .1 : heel.d, heel.a).slice(0, -1), ...range(34, heel.a, -34).slice(0, -1), ...(ky ? [...range(30, -34, o - .01), ...range(9, o + .01, joinY)] : wave ? [...range(8, -34, joinY - 19).slice(0, -1), ...range(28, joinY - 19, joinY - 3.2).slice(0, -1), ...range(12, 0, Math.PI / 2).map(a => joinY - 3.2 * Math.cos(a))] : range(38, -34, joinY))];
+  const ys = [yEnd, yEnd + 1.5, ...range(Math.max(2, Math.round(((through ? line - .2 : heel.d) - yEnd) / 9)), yEnd + 6, through ? line - .2 : heel.d).slice(0, through ? undefined : -1), ...(through ? [line] : []), ...range(44, through ? line + .1 : heel.d, heel.a).slice(0, -1), ...range(34, heel.a, -34).slice(0, -1), ...(ky || short ? [...range(30, -34, o - .01), ...range(9, o + .01, joinY - (short ? .6 : 0)), ...(short ? range(5, 0, Math.PI / 2).slice(1).map(a => joinY - .6 * (1 - Math.sin(a))) : [])] : wave ? [...range(8, -34, joinY - 19).slice(0, -1), ...range(28, joinY - 19, joinY - 3.2).slice(0, -1), ...range(12, 0, Math.PI / 2).map(a => joinY - 3.2 * Math.cos(a))] : range(38, -34, joinY))];
   // The wave starts with a crease that leans back. Below it a round cutter has scooped out the shaft: the flat of its back widens in two arcs to the corners of the head
   const LEAN = 2.4, start = i => ({ p: pts.at(i).p, n: [i ? 1 : -1, 0], y: joinY, i: 1, r: R }), lean = p => [p[0], p[1] + LEAN * clamp((TOP - p[2]) / (TOP - zb), 0, 1), ...p.slice(2)];
   let fr, crease; const last = wave ? { b: start(0), t: start(-1) } : { b: edge(joinY, -1), t: edge(joinY, 1) }, topAt = wallTop;
   const section = (b, t, z, r) => plateSection({ B: b.p, T: t.p, nB: b.n, nT: t.n, zB: topAt(b), zT: topAt(t) }, z, r);
   { const c = section(last.b, last.t, zb, R); fr = lengths(c); if (wave) crease = c.map(lean); }
+  // short: the neck keeps its shape to the end, with a ledge cut into it for the headpiece and its last edge eased
+  const ledge = (r, y) => {
+    const i = r.findIndex(p => p[2] < head.face), j = r.findLastIndex(p => p[2] < head.face), at = (a, b) => mix(r[a], r[b], (head.face - r[a][2]) / (r[b][2] - r[a][2])), e = .6 - Math.sqrt(Math.max(0, .36 - Math.max(0, y - joinY + .6) ** 2));
+    return r.map((p, k) => k < i ? at(i - 1, i) : k > j ? at(j + 1, j) : p).map(([x, Y, z]) => { const l = Math.hypot(x, z + 3); return [x - e * x / l, Y, z - e * (z + 3) / l]; });
+  };
   const rows = ys.map(y => {
-    const b = edge(y, -1), t = edge(y, 1), m = wave ? 0 : smooth(o - (ky ? 8 : 16), o + 6.5, y), h = smooth(heel.a, heel.b, y), plateRow = m > 0 && section(b, t, zb, R);
+    const b = edge(y, -1), t = edge(y, 1), m = wave || short ? 0 : smooth(o - (ky ? 8 : 16), o + 6.5, y), h = smooth(heel.a, heel.b, y), plateRow = m > 0 && section(b, t, zb, R);
     if (m === 1) return plateRow;
     const hw = (t.p[0] - b.p[0]) / 2, D0 = 15 + 1.3 * -y / D12, D = through ? D0 : lerp(D0, JOINT - heel.z, clamp((heel.a - y) / (heel.a - heel.b), 0, 1) ** 2), zB = topAt(b), zT = topAt(t);
     const heelRow = through && h > 0 && section(b, t, heel.z, heel.r);
-    return resample(profile(s.profile, hw, D, clamp(y / (yb + 20), 0, 1), through ? 0 : smooth(heel.c, heel.d, y)), fr).map(([x, d], i) => {
+    const row = resample(profile(s.profile, hw, D, clamp(y / (yb + 20), 0, 1), through ? 0 : smooth(heel.c, heel.d, y)), fr).map(([x, d], i) => {
       const u = (x / hw + 1) / 2; let p = [lerp(b.p[0], t.p[0], u), lerp(b.p[1], t.p[1], u), lerp(lerp(zB, zT, u), JOINT - D, d / D)];
       if (heelRow) { const [X, Y, z] = heelRow[i]; p = mix(p, [X, Y, JOINT + (z - JOINT) * (JOINT - surf.facet(X, Y) + (y < line - .1 ? -3 : .3)) / (JOINT - heel.z)], h); }
       if (wave && joinY - y < 19) {
@@ -119,17 +123,24 @@ function shaftAndHead(s, L, surf) {
       }
       return m > 0 ? mix(p, plateRow[i].slice(0, 3), m) : p;
     });
+    return short && y > o ? ledge(row, y) : row;
   });
-  // head: wall and rounded back edge along the outline, flat back
-  const ring = [{ p: last.b.p, n: last.b.n, y: joinY, r: R }, ...pts.slice(last.b.i, pts.length - last.t.i).filter(q => !wave || q.y > joinY + LEAN + .3), { p: last.t.p, n: last.t.n, y: joinY, r: R }];
-  for (const o of [ring, [...ring].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) o[i] = Object.assign(q, { r: Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])) }); });
-  const walls = ring.map((q, i) => { const c = side(q.p, q.n, wallTop(q), zb, q.r); return wave && i % (ring.length - 1) === 0 ? c.map(lean) : c; }), seam = rows.at(-1).slice(WALL + ARC + 1, -(WALL + ARC + 1)).reverse(), back = [...walls.map(r => r.at(-1)), ...seam].map(p => p.slice(0, 3));
   const nEnd = [endSlope, -1, 0].map(v => v / Math.hypot(1, endSlope));
   const shaft = sheet(rows, true), { uv } = shaft.attributes; rows.forEach((r, j) => { const l = lengths(r), a = r.findIndex(p => p[0] > -16.5), b = r.findLastIndex(p => p[0] < 16.5); r.forEach((p, i) => uv.setXY(j * r.length + i, i < a ? r[a][0] + l[i] - l[a] : i > b ? r[b][0] + l[i] - l[b] : p[0], p[1])); });      // straight laminations in the middle, and the grain goes round the sides without a break
-  const geo = [shaft, cap(rows[0].map(p => p.slice(0, 3)), nEnd), cap(back, [0, 0, -1])]; let wall = sheet(walls, true), bore = null;
-  walls.forEach((c, j) => { const l = lengths(c), x = ring[j].n[0], t = Math.sign(x) * smooth(.55, .95, Math.abs(x)); c.forEach((_, i) => wall.attributes.uv.setX(j * c.length + i, c.at(-1)[0] + t * (l.at(-1) - l[i]))); });      // the grain of the sides runs on from the shaft
+  const geo = [shaft, cap(rows[0].map(p => p.slice(0, 3)), nEnd)]; let ring, wall, bore = null;
+  if (short) {                                                             // end grain, and the ledge as far as the hole for the truss rod leaves it
+    wall = cap(rows.at(-1).map(p => p.slice(0, 3)), [-slope, 1, 0].map(v => v / Math.hypot(1, slope)));
+    const at = (r, x) => [x, r[0][1] + slope * (x - r[0][0]), r[0][2]];
+    for (const q of s.truss === 'head' ? [r => [r[0], at(r, -ROD)], r => [at(r, ROD), r.at(-1)]] : [r => [r[0], r.at(-1)]]) geo.push(sheet(rows.filter((_, i) => ys[i] > o).map(q)));
+  } else {                                                                 // head: wall and rounded back edge along the outline, flat back
+    ring = [{ p: last.b.p, n: last.b.n, y: joinY, r: R }, ...pts.slice(last.b.i, pts.length - last.t.i).filter(q => !wave || q.y > joinY + LEAN + .3), { p: last.t.p, n: last.t.n, y: joinY, r: R }];
+    for (const o of [ring, [...ring].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) o[i] = Object.assign(q, { r: Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])) }); });
+    const walls = ring.map((q, i) => { const c = side(q.p, q.n, wallTop(q), zb, q.r); return wave && i % (ring.length - 1) === 0 ? c.map(lean) : c; }), seam = rows.at(-1).slice(WALL + ARC + 1, -(WALL + ARC + 1)).reverse(), back = [...walls.map(r => r.at(-1)), ...seam].map(p => p.slice(0, 3));
+    geo.push(cap(back, [0, 0, -1])); wall = sheet(walls, true);
+    walls.forEach((c, j) => { const l = lengths(c), x = ring[j].n[0], t = Math.sign(x) * smooth(.55, .95, Math.abs(x)); c.forEach((_, i) => wall.attributes.uv.setX(j * c.length + i, c.at(-1)[0] + t * (l.at(-1) - l[i]))); });      // the grain of the sides runs on from the shaft
+  }
   if (s.truss === 'head') {                                                 // access to the truss rod: a round hole in the end of the head, plain wood at the rim, dark further in
-    const { r, z } = ROD, tip = x => tipY(L, x), ring = (d, n = 40) => range(n, 0, 2 * Math.PI).map(a => { const c = Math.cos(a), e = Math.sin(a); return [r * c, tip(r * c) - d, z + r * e, -c, 0, -e]; });
+    const r = ROD, z = rodZ(L), tip = x => tipY(L, x), ring = (d, n = 40) => range(n, 0, 2 * Math.PI).map(a => { const c = Math.cos(a), e = Math.sin(a); return [r * c, tip(r * c) - d, z + r * e, -c, 0, -e]; });
     wall = drill(refine(wall, (p, q) => { const l = Math.hypot(...p.map((v, i) => v - q[i])); return l > .5 && Math.hypot((p[0] + q[0]) / 2, (p[2] + q[2]) / 2 - z) < r + l / 2 + .4; }), (x, y, h) => { const d = Math.hypot(x, h - z), k = r / (d || 1); return d < r ? [x * k, tip(x * k), z + (h - z) * k] : null; });
     geo.push(sheet([ring(0), ring(1.3)], true)); bore = sheet([ring(1.3), ring(14)], true);
   }
@@ -140,7 +151,7 @@ function shaftAndHead(s, L, surf) {
     geo.push(lid(ring, TOP - LID, TOP, LID)); geo.push(sheet(rows.filter((_, i) => ys[i] > joinY - 3.21).map(r => [r[0], r.at(-1)])));
     if (!solid) face = lid(head.slab.map((p, i, a) => { const q = a[i - 1] || p, r = a[i + 1] || p, l = Math.hypot(r[0] - q[0], r[1] - q[1]); return { p, n: [-(r[1] - q[1]) / l, (r[0] - q[0]) / l] }; }), JOINT, head.face, .35);
   } else if (ky) {                                                         // starts at the loft rows beside the nut
-    const sideRows = ys.filter(y => y > o && y < joinY); face = lid([...sideRows.map(y => edge(y, -1)), ...ring, ...sideRows.reverse().map(y => edge(y, 1))], FACE - 1, FACE, .55);
+    const sideRows = ys.filter(y => y > o && y < joinY); face = lid([...sideRows.map(y => edge(y, -1)), ...ring, ...sideRows.reverse().map(y => edge(y, 1))], head.face - 1, head.face, .55);
   }
   return { wood: mergeGeometries(geo), face, bore };
 }
@@ -155,7 +166,7 @@ function boardSurface(s, L) {
   };
 }
 function boardParts(s, L, topZ) {
-  const N = L.frets, { nut, head } = L, scallop = s.scallop === 'yes', bound = s.boardBind !== 'none', bw = 1.6, roll = .9, tail = { flush: x => L.fretAt(0, x) + head.length, kyber: () => head.base, wave: x => L.fretAt(0, x) + head.step }[head.style], soft = head.style === 'wave' ? Math.min(2.3, head.step - 4.6) : 0;      // soft: rounded edge where it drops
+  const N = L.frets, { nut, head } = L, scallop = s.scallop === 'yes', bound = s.boardBind !== 'none', bw = 1.6, roll = .9, tail = { flush: x => L.fretAt(0, x) + head.length, kyber: () => head.base, short: x => L.fretAt(0, x) + head.base - nut.Y, wave: x => L.fretAt(0, x) + head.step }[head.style], soft = head.style === 'wave' ? Math.min(2.3, head.step - 4.6) : 0;      // soft: rounded edge where it drops
   // cross lines: q in 0..N follows the frets, N..N+1 the end of the board, 0..-1 from the nut to the end of the wood behind it
   const line = q => q < 0 ? x => lerp(L.fretAt(0, x), tail(x), -q) : q <= N ? x => L.fretAt(q, x) : x => lerp(L.fretAt(N, x), L.endAt(x), q - N);
   const row = (q, drop = 0) => {
@@ -292,7 +303,7 @@ export function build(s, L, surf) {
   const faceMat = s.headFin === 'black' ? plastic('#0c0c0e', { gloss: .6, coat: 1 }) : s.headFin !== 'natural' ? paintMaterial(s, { gloss: /gloss/.test(s.coat), wood: spec, ...cut }) : { board: boardMat, neck: neckMat }[s.overlay] || woodMaterial(spec, { ...cut, finish: 'gloss' });
   const topZ = boardSurface(s, L), body = shaftAndHead(s, L, surf), board = boardParts(s, L, topZ), bind = opt(s, 'boardBind');
   add(body.wood, neckMat); if (body.face) add(body.face, faceMat);
-  if (body.bore) { const nut = screw(metal('steel', 'polished'), 3.9, 'hex', 'cap'); nut.position.set(0, tipY(L, 0) - 8, ROD.z); nut.rotation.x = -Math.PI / 2; add(nut); add(body.bore, cavity()); }
+  if (body.bore) { const nut = screw(metal('steel', 'polished'), 3.9, 'hex', 'cap'); nut.position.set(0, tipY(L, 0) - 8, rodZ(L)); nut.rotation.x = -Math.PI / 2; add(nut); add(body.bore, cavity()); }
   add(mergeGeometries(board.board), boardMat); if (board.head) add(board.head, faceMat);
   if (board.binding.length) add(mergeGeometries(board.binding), s.boardBind === 'flamed-maple' ? woodMaterial('flamed-maple', { region, finish: 'gloss' }) : plastic(bind.c[0], { gloss: .6 }));
   add(mergeGeometries(board.dark), plastic('#1d140d', { gloss: .2 }));

@@ -65,7 +65,7 @@ export function layout(s) {
   const outline = bodyOutline(s.shape, n, g.tail), at = ([x, Y, r]) => [x + e, Y, r], [p, q] = [V.plate.at(-1), V.plate[0]], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0];
   const cover = { outline: fillet([mid, ...V.plate, mid].map(at), 4).slice(1), screws: V.screws.map(at) };
   const L = { s, n, g, INCH, BODY_T, BOARD_Z, BOARD_T, FRAME, outline, outlineKey: [s.shape, n, g.tail.Y.toFixed(2), g.slope.toFixed(4)].join(), halfAt, boardZ, fretAt, endAt, end, frets: g.frets, radius: RADIUS, wire: WIRE, strings, nut, fan, pickups, knobs, switch: { type: s.switch, x: sw[0] + e, Y: sw[1], angle: C.sw[2] }, minis, cover, bridge: { ...g.bridge, saddles: strings.map(t => t.saddle), pitch: 10.5 } };
-  L.head = headLayout(s, n, nut); L.head.face = s.hpiece === 'hipshot-headpiece' ? Math.max(...strings.map(t => t.nut[2])) - 6.5 : 6.4;      // height of the slab the string lock stands on
+  L.head = headLayout(s, n, nut); L.head.face = Math.max(...strings.map(t => t.nut[2])) - (s.hpiece === 'hipshot-lowpro' ? 11.8 : 6.5);      // height of the wood the headpiece stands on
   L.strapButtons = sal ? [{ x: -87 - (n - 6) * 5.4, Y: -111, angle: Math.PI - .1 }, { x: -106 - (n - 6) * 5.4, Y: 276, angle: 0 }] : [{ x: -76 - (n - 6) * 5.4, Y: -120, angle: Math.PI - .1 }, { x: -131 - (n - 6) * 5.4, Y: 282, back: true }];   // the Boden has its upper one on the back of the horn
   L.jack = { x: (sal ? 141 : 148) + e, Y: 2 };                              // the side jack sits on the nearest edge below this
   // Angled cup on the bass side of the back, where the Kyber has it. angle = long axis from +X, the plug leaves along it: up and towards the tail when the guitar is played

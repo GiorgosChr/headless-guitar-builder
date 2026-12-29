@@ -1,17 +1,17 @@
-// Bridges, string locks, strings, strap buttons and neck bolts.
+// Bridges, headpieces, strings, strap buttons and neck bolts.
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { bodySurface } from './surface.js';
 import { woodMaterial } from './woods.js';
 import { metal, plastic, cavity } from './materials.js';
-import { slab, rect, circle, slot, box, lathe, knurled, tube, bend, spring, loft, warp, place, batch, rounded, remap, refine, drill, inside } from './parts.js';
+import { slab, rect, circle, slot, lathe, knurled, tube, bend, spring, warp, place, batch, rounded, remap, refine, drill, inside } from './parts.js';
 import { bodyMaterials } from './finish.js';
 export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover'];
 const { PI, sin, cos, sqrt, abs, min, max, hypot } = Math, UP = PI / 2, TAIL = { rx: UP }, NOSE = { rx: -UP };   // turn a part's +Z axis to -Y or +Y
-const lerp = (a, b, t) => a + (b - a) * t, clamp = v => min(1, max(0, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t, clamp = v => min(1, max(0, v));
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), end = (y, a, b) => sqrt(1 - clamp((y - a) / (b - a)) ** 2);   // 1 up to a, then a quarter circle down to 0 at b
 const mirrorX = p => [...p, ...p.map(([x, y, r]) => [-x, y, r]).reverse()], notch = (x, y, r = 2.9) => steps(0, -PI, 8).map(a => [x + r * cos(a), y + r * sin(a)]);
-const hexagon = r => steps(0, 5, 5).map(i => [r * cos(i * PI / 3), r * sin(i * PI / 3)]), disc = r => lathe([[r, 0], [0, 0]], 24), rod = (r, len) => lathe([[0, 0], [r, 0], [r, len], [0, len]], 24);
+const rod = (r, len) => lathe([[0, 0], [r, 0], [r, len], [0, len]], 24);
 // Side view [[y, z, r]...] extruded over the width w
 const profile = (outline, w, o) => slab(outline, w, o).applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)).setPosition(-w / 2, 0, 0));
 const finish = hw => /chrome|nickel|gold/.test(hw) ? 'polished' : 'satin';
@@ -41,7 +41,7 @@ function context(s, L, surf) {
 const unit = (p, z0 = 0) => (x, y, z, o) => place(p.x + x, p.y + y, z0 + z, o);
 const path = (p, ...q) => [[p.x, p.y, p.zc], ...q.map(([y, z, x = 0]) => [p.x + x, p.y + y, z])];
 const thread = (r, len, pitch = .5) => { const n = max(2, Math.round(len / pitch)); return lathe([[0, 0], ...steps(0, 2 * n, 2 * n).map(i => [i % 2 ? r : r * .82, i / (2 * n) * len]), [0, len]], 14, .02); };
-// Hipshot parts below use the maker's drawings: Solo 4HS, fixed bridge 4H600, tremolo 4HV060
+// Hipshot's parts, from the maker's drawings: Solo 4HS, fixed bridge 4H600, tremolo 4HV060
 // Knob behind a unit: collar and diamond knurl, 9.9 mm across, 21.2 mm long, axis at height z. Black on every finish
 function hipKnob(b, C, at, y, z) {
   b.add(C.black, lathe([[0, 0], [3.9, 0], [3.9, 1], [4.3, 1.2], [4.3, 3.6], [0, 3.6]], 40, .25), at(0, y, z, TAIL)); b.add(C.black, knurled(4.95, 17.6, { pitch: 1.05, depth: .3, ends: .9 }), at(0, y - 3.6, z, TAIL));
@@ -124,93 +124,35 @@ function hipshotTremolo(b, C) {
   for (const p of C.P) { const at = unit(p, lift); hipSaddle(b, C, p, { ...SADDLE, floor: 3 + lift, axis: 8.7 + lift, wall: p.y + window }); b.add(cavity(), slab(slot(7.6, 0, -32.6, 0, -25.6), .06, { bevel: 0 }), at(0, 0, 3)); hipKnob(b, C, at, back, -3.4); }
   return p => path(p, [-p.back - .9, p.zc - .1], [-p.back - 22, 7, .7], [-31, 5, 1.2]);
 }
-// Cross-section of a round-topped housing with a slot. W: half width, H: height, g: half slot width
-function arch(W, H, g, floor) {
-  const R = H * .62, lo = H - R, r = min(.35, g), G = min(g + r, W * .97), a = Math.acos(G / W), zt = lo + R * sin(a), q = [[W, 0, 1, 0]];
-  for (const t of steps(0, a, 10)) { const x = cos(t) / W, z = sin(t) / R, l = hypot(x, z); q.push([W * cos(t), lo + R * sin(t), x / l, z / l]); }
-  for (const t of steps(UP, PI, 3)) q.push([G + r * cos(t), zt - r + r * sin(t), cos(t), sin(t)]);
-  const f = min(floor, zt - r); q.push([G - r, f, -1, 0], [G - r, f, 0, 1]); return [...q, ...q.map(([x, z, i, j]) => [-x, z, -i, j]).reverse()];
-}
-// Polished pebble saddle of the Arc units: flat-topped dome of half width a and half length c with a round hole, a slit for the string in front of it and a V behind it
-function pebble(a, c, H) {
-  const n = 2.3, m = 3, k = 10, y1 = .5, R = 1.65, ys = [...steps(-c, -1.3, 10), ...steps(-1.12, 2.1, 16), 2.2, ...steps(2.5, c, 7)];
-  return loft(ys, y => {
-    const A = a * max(.02, 1 - abs(y / c) ** n) ** (1 / n), B = H * max(.02, 1 - abs(y / c) ** m) ** (1 / m), hole = sqrt(max(0, R * R - (y - y1) ** 2)), s = min(A * .93, max(hole, y > y1 ? .55 : .35 + max(0, -1.1 - y) * .27));
-    const th = Math.acos(min(1, s / A) ** (m / 2)), zf = min(B * sin(th) ** (2 / m) - .01, hole > .3 ? H - 2.4 : H - 1.1);
-    const q = steps(0, th, k).map(t => { const u = cos(t) ** (2 / m), v = sin(t) ** (2 / m), x = u ** (m - 1) / A, z = v ** (m - 1) / B, l = hypot(x, z); return [A * u, B * v, x / l, z / l]; });
-    const r = [...q, [s, q.at(-1)[1], -1, 0], [s, zf, -1, 0], [s, zf, 0, 1]]; return [...r, ...r.map(([x, z, i, j]) => [-x, z, -i, j]).reverse()];
-  });
-}
-// Measured on photos of the real units. Rev7: hexagonal steel saddle in a long waisted slot. Arc: pebble saddle, round pocket, narrow slot
-function egs(b, C) {
-  const arc = C.bridge.egs === 2, trem = C.bridge.arm, lift = trem ? -1 : 0, X = C.X, W = arc ? 4.95 : 4.6, nose = arc ? 4.7 : 5.2, tail = arc ? -37.6 : -43.9, foot = arc ? 2.4 : 1.2, z0 = lift + foot, axis = 4.9;
-  if (trem) {                                                                                   // plate, with a block on each side: stop plate (bass), arm (treble)
-    b.add(C.body, slab([[-X - 20, -36, 5], [-X - 5.8, -36, 1.5], [-X - 5.8, -28, 1.5], [X + 5.8, -28, 1.5], [X + 5.8, -31, 1.5], [X + 19, -31, 5], [X + 19, 9, 5], [X + 13, 13, 4], [-X - 12, 13, 4], [-X - 20, 8.5, 5]], foot + 2, { bevel: [.2, .6], corner: .7 }), C.wide(0, lift - 2));
-    b.add(C.body, slab([[-X - 19.2, -35.2, 5], [-X - 6.6, -35.2, 1.5], [-X - 6.6, .5, 2.5], [-X - 19.2, .5, 2.5]], 4.6, { bevel: [0, 1.5], corner: 1.6, seg: 5 }), C.wide(0, z0)); b.add(C.body, slab([[X + 6.4, -30.2, 2.5], [X + 18.4, -30.2, 5], [X + 18.4, 1.5, 3.5], [X + 6.4, 1.5, 2.5]], 3.4, { bevel: [0, 1], corner: 1.1, seg: 4 }), C.wide(0, z0));
-    b.add(C.bright, slab(slot(9, -X - 13, -10.5, -X - 13, 0, 14), 1.3, { bevel: [0, .4], corner: .5 }), C.wide(0, z0 + 4.5)); b.screw(C.black, C.at(-X - 13, -5.2, z0 + 6.3), 3, 'phillips', 'button', .9);
-    posts(b, C, z0 + 3.4, [[-X - 13.5, 7.8], [X + 10.5, 8]]); arm(b, C, X + 12.4, -20, z0 + 3, 2.7, [[0, 0, 7.5, 4], [12.5, 5, 10.5, 9], [9, 78, 19, 40], [-3, 136, 16]]); b.add(C.body, lathe([[6.6, 0], [6.6, 3.4], [5.8, 4.3], [4.6, 4.3], [4.2, 3.4], [3.6, 3.2], [3.6, 5.6], [2.7, 6]], 44, .3), C.at(X + 12.4, -20, z0 + 3.3));
-    b.add(C.black, slab(rect(2 * X + 10, 12.7, 1, 0, -14.2), 6, { bevel: .2 }), C.wide(0, lift - 7)); sustain(b, C, -7.8, lift);
-  } else {
-    const at = unit(C.P[0]); b.add(C.body, arc ? slab([[-17, -34, 4], [-4, -34, 1], [-4, 10, 1], [-17, 10, 4]], 3.6, { bevel: [.2, .7], corner: .8 }) : slab([[-14, -41, 3.5], [-4, -41, 1], [-4, 9, 3], [-14, 9, 3.5]], 4, { bevel: [.2, 1], corner: 1.1, seg: 4 }), at(0, 0, 0));
-    if (arc && abs(C.fan) < .02) b.add(C.body, slab([[X + 5.6, -33, .5], [X + 5.6, 10, 3], [-X - 6, 10, .5], [-X - 6, -33, .5]], foot, { bevel: [.1, .5], corner: .5 }), C.wide());
-    else for (const p of C.P) b.add(C.body, arc ? slab([[5.25, -33, .5], [5.25, 9, 4], [-5.25, 9, 2], [-5.25, -33, .5]], foot, { bevel: [.1, .5], corner: .5 }) : slab([[3.7, -30, .5], [3.7, 9.4, 3.4], [-3.7, 9.4, 3.4], [-3.7, -30, .5]], 5.4, { bevel: [.1, 2.2], corner: 2.3, seg: 5 }), place(p.x, p.y, 0));
-  }
-  const edge = y => .45 * (1 - end(-y, -tail - .45, -tail)), w = y => max(.002, W * end(y, nose - (arc ? W : 2.2), nose) - edge(y)), pocket = y => sqrt(max(0, 2.6 ** 2 - (y + 9.5) ** 2));
-  const ys = arc ? [tail, tail + .06, tail + .18, tail + .45, -30, ...steps(-22.9, -21.2, 8), -18, -15, -12.5, ...steps(-12.1, -6.9, 16), -6.85, -5.9, ...steps(-5.3, 3.9, 20), ...steps(4, nose, 6)] : [tail, tail + .06, tail + .18, tail + .45, -30, ...steps(-23.5, -20.8, 10), -18, -14.5, -11.5, -9, -7.8, ...steps(-7, -2.2, 16), -1, 0, ...steps(.8, 3.4, 12), ...steps(3.5, nose, 8)];
-  for (const p of C.P) {
-    const at = unit(p, z0), top = p.top - z0, m = max(1.1, p.d / 2 + .2), front = arc ? top - 2.5 : top + .7, h = y => lerp(9.7, front, arc ? ss(-20, -5, y) : ss(-20, -4, y)) - edge(y) - 1.6 * (1 - end(y, nose - 2.8, nose));
-    const g = arc ? y => max(3.9 * end(abs(y + .7), .4, 4.6), pocket(y), y < -9.3 ? 1.65 * end(-y, 21.2, 22.9) : 0) : y => (2.75 - 1.05 * Math.exp(-(((y + 4.6) / 1.1) ** 2))) * end(y, .8, 3.4) * end(-y, 20.8, 23.5);
-    b.add(C.body, loft(ys, y => arch(w(y), h(y), g(y), 2.2)), at(0, 0, 0)); b.add(cavity(), slab(slot(arc ? 3.2 : 5.4, 0, arc ? -21.2 : -20.8, 0, 0), .12, { bevel: 0 }), at(0, 0, 2.16));
-    if (arc) {
-      b.add(C.steel, pebble(4.1, 4.7, 4.1), at(0, -.7, top - 3.75)); b.add(C.steel, slab(slot(7.6, 0, -1.9, 0, .5, 14), top - 5.5, { bevel: 0 }), at(0, 0, 1.6));
-      b.screw(C.black, at(-3.2, -6.7, h(-6.7) - .42, { ry: -.5 }), 1.5, 'hex', 'set', .05); b.add(cavity(), lathe([[1.85, 0], [1.5, .01]], 32), at(-3.2, -6.7, h(-6.7) - .4, { ry: -.5 })); b.add(cavity(), slab(circle(2.55, 0, -9.5, 28), .1, { bevel: 0 }), at(0, 0, h(-9.5) - 4)); b.screw(C.steel, at(-.45, -9.5, h(-9.5) - 2.3), 1.65, 'hex', 'cap', 2);
-    } else {
-      b.add(metal('steel', 'satin'), slab(hexagon(2.5), 4.9, { bevel: .5, corner: .35 }), at(-2.45, -.2, top - 2.05, { ry: UP })); b.add(C.body, box(4.6, 3, top - 4, .3), at(0, 0, (top - 4) / 2));
-      b.screw(C.steel, at(-2.15, -14.6, h(-14.6) - 1.9), 1.4, 'hex', 'set', .6);
-    }
-    const k = tail - (arc ? 3.2 : .15); b.add(C.body, rod(arc ? 3.7 : 4.1, tail - k + .4), at(0, tail + .2, axis, TAIL)); b.add(plastic('#a9adb0', { gloss: .5 }), rod(arc ? 4.45 : 4.6, .6), at(0, k, axis, TAIL));
-    const K = (y, r, l, o) => b.add(C.body, knurled(r, l, { type: 'straight', ends: .5, ...o }), at(0, k - .6 - y, axis, TAIL));
-    if (arc) { K(0, 4.75, 3.1, { pitch: 1.15, depth: .22 }); b.add(C.body, rod(4.3, .7), at(0, k - 3.8, axis, TAIL)); K(3.4, 4.85, 12.4, { pitch: 1.15, depth: .3 }); } else K(0, 4.75, 16.4, { pitch: .8, depth: .16 });
-    b.add(cavity(), disc(3.1), at(0, k - .6 - (arc ? 15.8 : 16.4) - .03, axis, TAIL)); b.add(C.body, lathe([[4.3, -.2], [4.3, .1], [3.1, .1], [3, -.4]], 40, .1), at(0, k - .6 - (arc ? 15.8 : 16.4), axis, TAIL));
-  }
-  return p => path(p, [-2.4, p.zc - .5], [arc ? -23 : -24.5, z0 + 4.4]);
-}
-const BUILD = {
-  'hipshot-solo-individual-bridges': hipshotSolo, 'hipshot-fixed-one-piece': hipshotFixed, 'hipshot-tremolo': hipshotTremolo, 'egs-rev7-style-individual': egs, 'egs-arc-style-individual': egs, 'egs-arc-tilt-style-tremolo': egs,
-};
+const BUILD = { 'hipshot-solo-individual-bridges': hipshotSolo, 'hipshot-fixed-one-piece': hipshotFixed, 'hipshot-tremolo': hipshotTremolo };
 
-// ---- string locks behind the nut. Returns the string path up to the nut, for string t ----
+// ---- headpiece behind the nut. Returns the string path up to the nut, for string t ----
 function headpiece(b, s, L) {
-  const H = L.head, half = L.nut.half - .3, mat = metal(s.hw, finish(s.hw)), steel = metal('steel', 'polished'), black = metal('black', 'satin'), xs = L.strings.map(t => t.nut[0]), gap = xs[1] - xs[0], zs = max(...L.strings.map(t => t.nut[2])), ky = H.style === 'kyber', hip = s.hpiece === 'hipshot-headpiece', k = H.k;
-  // y counts from the front of the lock; at() places a part, wide() shears one that runs under all strings
-  const Y0 = H.base, at = (x, y, z, o) => place(x, Y0 + k * x + y, z, o), wide = z => { const m = new THREE.Matrix4().makeTranslation(0, Y0, z); m.elements[1] = k; return m; }, bar = (x0, x1, y0, y1, r = .4) => [[x0, y0, r], [x1, y0, r], [x1, y1, r], [x0, y1, r]];
-  const groove = (y0, y1) => { const w = [-half, ...L.strings.flatMap((t, i) => { const g = max(.55, t.d / 2 + .2); return [xs[i] - g, xs[i] + g]; }), half]; return w.flatMap((x, i) => i % 2 ? [] : [[x, w[i + 1], y0, y1]]); };       // the ribs between string grooves
-  let to = 15, sink = .5, dip = .3;
-  if (ky) {                                                                                      // bevelled block with ringed screws, ball-end holes behind the outer strings, bright bevel at the back
-    const z0 = 9, top = zs + 3.4, mid = xs.length / 2 - .5; to = 15.6;
-    b.add(mat, profile([[0, z0, 0], [15.6, z0, 0], [15.6, top, .5], [4.9, top, .8], [.2, top - 2.7, .5]], 2 * half, { bevel: .35 }), wide(0));
-    b.add(metal('nickel', 'satin'), profile([[15.7, z0, 0], [19, z0, 0], [18.7, top - 1.1, .4], [15.7, top - .1, .3]], 2 * half, { bevel: .2 }), wide(0));
-    xs.forEach((x, i) => {
-      b.screw(steel, at(x, 7.9, top + .35), 2.4, 'hex', 'set', .35); b.add(cavity(), lathe([[3, 0], [2.4, .02]], 36), at(x, 7.9, top));
-      b.add(cavity(), slab(abs(i - mid) >= mid - 1.1 ? circle(2.35, x, 12.5, 28) : bar(x - .55, x + .55, 10.4, 15.6, 0), .03, { bevel: 0 }), wide(top)); b.add(cavity(), slab(bar(x - .5, x + .5, -.05, 2.6, 0), .05, { bevel: 0 }), at(0, 0, 0).setPosition(0, Y0 + k * x, top - 2.75));
-    });
-  } else if (hip) {                                                                              // Hipshot 4HH600SP: 25.4 mm long, 12.7 mm high, open grooves 5.9 mm above its base, clamping screws 17.5 mm and mounting screws 8.7 mm from the front
-    const z0 = zs - 6.5, floor = z0 + 5.9, top = z0 + 12.7; to = 25.4; sink = .4; dip = .2;
-    b.add(mat, slab(bar(-half, half, 0, to, 2.4).map((q, i) => i < 2 ? [q[0], q[1], .3] : q), 5.9, { bevel: [.3, 0] }), wide(z0));
-    for (const [a, c, y0, y1] of groove(0, to)) b.add(mat, profile([[y0, floor, 0], [y1, floor, 0], [y1, top, 3.6], [y0, top, .4]], c - a, { bevel: .25 }), wide(0).multiply(place((a + c) / 2, 0, 0)));
-    for (const x of xs) { b.screw(black, at(x, 17.5, top + .7), 2.55, 'hex', 'set', .7); }
-    for (const i of [0, (xs.length >> 1) - 1, xs.length - 2]) { const x = (xs[i] + xs[i + 1]) / 2; b.add(cavity(), slab(circle(min(2.6, gap / 2 - .7), x, 8.7, 32), .04, { bevel: 0 }), wide(top)); b.screw(black, at(x, 8.7, top + .06), min(2.2, gap / 2 - 1), 'phillips', 'csk', .02); }
-  } else if (s.hpiece === 'egs-style-string-locks') {                                           // two staggered rows of set screws with a rib tapering away from each, castellated far edge
-    to = 18.4; const z0 = H.style === 'wave' ? H.face : 3, top = zs + 2.6, w = [-half, ...xs, half], R = min(3.75, gap / 2 - .1), shiny = metal('nickel', 'satin');
-    b.add(mat, slab([[-half + 1.6, .2, 1.4], [half - 1.6, .2, 1.4], [half, 3, 2], [half, 15.6, .8], [-half, 15.6, .8], [-half, 3, 2]], top - z0, { bevel: [.2, 1], corner: .9, seg: 4 }), wide(z0));
-    for (let i = 0; i <= xs.length; i++) { const a = w[i] + (i ? 1.5 : 0), c = w[i + 1] - (i < xs.length ? 1.5 : 0); if (c - a > .8) b.add(mat, slab(bar(a, c, 15, to, .5), top - z0 - 1.2, { bevel: [.2, .4], corner: .45 }), wide(z0)); }
-    xs.forEach((x, i) => {
-      const y = i % 2 ? 4.7 : 11.2, y1 = i % 2 ? 13.9 : 1.9, r = 1.15, f = i % 2 ? 1 : -1, a = Math.asin((R - r) / abs(y1 - y)), arc = (cy, q, from, to) => Array.from({ length: 13 }, (_, j) => { const t = from + (to - from) * j / 12; return [q * cos(t), cy + f * q * sin(t)]; });
-      b.add(mat, slab([...arc(y, R, a, -PI - a), ...arc(y1, r, PI - a, a)], .55, { bevel: [0, .4], corner: .4 }), at(x, 0, top - .02)); b.add(cavity(), lathe([[3.05, 0], [2.5, .02]], 40), at(x, y, top + .54)); b.screw(shiny, at(x, y, top + 1), 2.85, 'hex', 'set', .5);
-    });
-  } else for (const x of xs) { const w = min(3.2, gap / 2 - .25), top = zs + 2.4; b.add(mat, slab(mirrorX([[w, 0, .6], [w, 12.6, 1.4], [1.8, 15, 1.4]]), top - 3, { bevel: [.2, .6], corner: .65 }), at(x, 0, 3)); b.screw(steel, at(x, 9.8, top + .8), 2.4, 'hex', 'set', .8); }
-  if (!hip && !ky) for (const t of L.strings) b.add(cavity(), disc(t.d / 2 + .5), at(t.nut[0], -.04, t.nut[2] - .3, TAIL));
-  return t => { const [x, , z] = t.nut; return [[x, Y0 + k * x + to + (ky ? -6 : hip ? .6 : 1.6 + t.i % 3 * .25), z - sink], [x, Y0 + k * x, z - dip]]; };
+  const H = L.head, to = H.lock, z0 = H.face, Y0 = H.base, k = H.k, half = L.nut.half - .3, mat = metal(s.hw, finish(s.hw)), black = metal('black', 'satin'), xs = L.strings.map(t => t.nut[0]), n = xs.length, gap = xs[1] - xs[0], mid = i => (xs[i] + xs[i + 1]) / 2;
+  // y counts from the front of the block; at() places a part, wide() shears one that runs under all strings
+  const at = (x, y, z, o) => place(x, Y0 + k * x + y, z, o), wide = z => { const m = new THREE.Matrix4().makeTranslation(0, Y0, z); m.elements[1] = k; return m; }, across = (a, c) => wide(z0).multiply(place((a + c) / 2, 0, 0));
+  const ribs = g => { const w = [-half, ...L.strings.flatMap((t, i) => [xs[i] - g(t), xs[i] + g(t)]), half]; return w.flatMap((x, i) => i % 2 ? [] : [[x, w[i + 1]]]); };      // from edge to edge, between the string grooves
+  if (H.style === 'short') {                                                                     // LowPro 4HH600LP to 800LP: 12.7 mm high, 9.5 mm long, grooves 10.2 mm above the base that dive to 4.7 mm at the back, clamping screws in a 30 degree bevel
+    const w = ribs(() => 1.03), a = w[0][1], c = w[n][0], turn = y => wide(z0).multiply(place(0, y, 0, TAIL)), sharp = { bevel: 0, corner: 0 };      // turn: for outlines in x and z that run towards the nut
+    for (const [x0, x1] of w.slice(1, -1)) b.add(mat, profile([[0, 9.6, 0], [3.2, 9.6, 0], [to, 4.1, 0], [to, 9.75, .2], [4.4, 12.7, .3], [0, 12.7, .4]], x1 - x0, { bevel: .15 }), across(x0, x1));
+    for (const [x, end] of [[a, -half], [c, half]]) { const o = [[x, 0], [end, 0], [end, 12.7, 1.6], [x, 12.7]]; b.add(mat, slab(o, 4.4, { bevel: [0, .15], corner: .15 }), turn(4.4)); b.add(mat, warp(slab(o, 5.1, { bevel: [.15, 0], corner: .15 }), (x, y, z) => [x, y > 6 ? y - 2.95 * (1 - z / 5.1) : y, z]), turn(to)); }
+    b.add(mat, profile([[0, 4.7], [to, 4.7], [3.4, 10.2], [0, 10.2]], c - a + 2, sharp), across(a, c));
+    b.add(mat, slab([[a - 1, 0], ...steps(PI - .15, .15, 16).map(t => [4 * cos(t), 4 * sin(t) - .6]), [c + 1, 0], [c + 1, 4.7], [a - 1, 4.7]], to, sharp), turn(to));      // foot, with the notch for the truss rod
+    for (const x of xs) b.screw(black, at(x, 7, z0 + 11.66, { rx: -PI / 6 }), 2.05, 'hex', 'set', .4);
+    for (const i of n > 6 ? [1, n - 3] : [0, n - 2]) b.screw(black, at(mid(i), to + .02, z0 + 3.6, NOSE), 2.3, 'phillips', 'csk', .02);
+    return ({ d, nut: [x] }) => [[to + .7, 4.1], [3.4, 10.2], [0, 10.2]].map(([y, z]) => [x, Y0 + k * x + y, z0 + z + d / 2]);
+  }
+  // Traditional 4HH600SP to 800SP: 12.7 mm high, 25.4 mm long, open grooves 5.9 mm above the base, clamping screws 17.5 mm and mounting screws 8.7 mm from the front
+  const w = ribs(t => max(.55, t.d / 2 + .2)), a = w[0][1], c = w[n][0], R = 3.6, sweep = steps(0, UP, 8);
+  for (const [x0, x1] of w.slice(1, -1)) b.add(mat, profile([[0, 5.7, 0], [to, 5.7, 0], [to, 12.7, R], [0, 12.7, .4]], x1 - x0, { bevel: .25 }), across(x0, x1));
+  for (const x of [a, c]) {                                                                      // ends, with the corners at the back rounded
+    const sg = Math.sign(x), r = half - abs(x) - .6, o = [[sg * half, 0, .3], [x, 0, .3], ...sweep.slice(0, 6).map(t => [x, to - R + R * sin(t)]), [x, to, .3], ...sweep.map(t => [x + sg * (.6 + r * sin(t)), to - r + r * cos(t)])];
+    b.add(mat, warp(slab(o, 12.7, { bevel: [.3, .5] }), (x, y, z) => [x, y, z - (R - sqrt(R * R - max(0, y - to + R) ** 2)) * z / 12.7]), wide(z0));
+  }
+  b.add(mat, slab([[a - 1, 0], [c + 1, 0], [c + 1, to], [a - 1, to]], 5.9, { bevel: [.3, 0] }), wide(z0));
+  for (const x of xs) b.screw(black, at(x, 17.5, z0 + 13.4), 2.55, 'hex', 'set', .7);
+  for (const i of new Set([0, 2, n - 4, n - 2])) { b.add(cavity(), slab(circle(min(2.6, gap / 2 - .7), mid(i), 8.7, 32), .04, { bevel: 0 }), wide(z0 + 12.7)); b.screw(black, at(mid(i), 8.7, z0 + 12.76), min(2.2, gap / 2 - 1), 'phillips', 'csk', .02); }
+  return ({ nut: [x, , z] }) => [[x, Y0 + k * x + to + .6, z - .4], [x, Y0 + k * x, z - .2]];
 }
 
 // ---- body hardware ----
@@ -262,6 +204,6 @@ export function routes(s, L) {
   if (!L.bridge.arm) return holes;
   const { X, plate } = well(L), top = (o, depth) => holes.push({ side: 'top', name: 'tremolo', open: true, outline: rounded(o, .3).map(q => [q.x, q.y - L.g.dy + L.g.slope * q.x]), depth });
   holes.push({ side: 'back', name: 'tremolo', outline: rounded(plate(0, 4), .3).map(q => [q.x, q.y]), depth: s.tremCover === 'none' ? 26 : 2.2 }); top(rect(2 * X + 9, 15.5, 2, 0, -13.9), 15);
-  if (L.bridge.egs) top([[-X - 24, -39.5, 6], [-X - 7.5, -39.5, 3], [-X - 7.5, -75], [X + 7.5, -75], [X + 7.5, -34.5, 3], [X + 23, -34.5, 6], [X + 23, 13.8, 7], [-X - 24, 13.8, 7]], 6.5); else top([[-X - 11.2, -6], [-X - 11.2, -80], [X + 11.2, -80], [X + 11.2, -6]], 7.6);
+  top([[-X - 11.2, -6], [-X - 11.2, -80], [X + 11.2, -80], [X + 11.2, -6]], 7.6);
   return holes;
 }

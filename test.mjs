@@ -52,6 +52,11 @@ export function overlaps(input) {
 }
 const ids = id => D.GROUPS.find(g => g.id === id).opts.map(o => o.id), scales = [...ids('fixed').map(fixed => ({ scaleType: 'fixed', fixed })), ...ids('multi').map(multi => ({ scaleType: 'multi', multi }))];
 overlaps(D.decode(''));
+// the headpiece stands on wood to its last corner
+for (const tip of ids('tip')) for (const strings of ids('strings')) for (const hpiece of ids('hpiece')) for (const nut of ['bone', 'zero-fret']) for (const sc of scales) {
+  const s = D.normalise({ tip, strings, hpiece, nut, ...sc }), { head: H, nut: { half } } = layout(s);
+  for (const x of [.3 - half, 0, half - .3]) assert(inside(H.slab || H.outline, [x, H.base + H.k * x + H.lock - .2]), 'headpiece over the edge: #' + D.encode(s));
+}
 for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
   const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };
   overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), puCover: pick('puCover', 1), truss: pick('truss', 1), frets: pick('frets', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
