@@ -1,7 +1,7 @@
 // Studio: renderer, lighting, camera, mouse spin and stills.
 // const viewer = await createViewer(canvas)   throws a readable Error when WebGL2 is missing
 //   setGuitar(root, L)                  show a model (again after every rebuild) and keep it framed
-//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | jack | controls | board | dots | strap
+//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | jack | controls | board | dots | pickups | truss
 //   aspect(name)                        width / height of what that view frames
 //   zoomLevel, setZoom(level)           0 = whole guitar, 1 = closest (a few cm of it), even steps
 //   zoomBy(factor)                      1.3 = closer, 1 / 1.3 = further, towards the middle of the canvas
