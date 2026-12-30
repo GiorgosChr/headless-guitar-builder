@@ -53,7 +53,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 
 **The page**
 - Dark for everyone, whatever the visitor's system is set to. The Light button lasts for that visit.
-- It opens with the owner's own build, `START` in `js/data.js`. `preview.jpg` in the README shows the same one.
+- It opens with the owner's own build, `START` in `js/data.js`. `preview.jpg` in the README shows the same one. One of the light panels (`BOXES` in scene.js) is there so that the forearm facet shows in the opening view.
 - Dragging sideways turns the guitar. Dragging up or down tilts it, or moves along it once zoomed in.
 - Export gives any set of views, on one picture or as separate files. The build sheet is optional.
 
@@ -78,7 +78,7 @@ On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurf
 | `js/finish.js` | Body finish in two passes: the bare wood, then everything sprayed on it |
 | `js/relic.js` | Wear: on the body (shader used by finish.js), on necks, heads and fretboards (`wornPart`), on metal and plastic (`PARTS_GLSL`) |
 | `js/bake.js`, `js/materials.js`, `js/parts.js` | Shader to texture; metals and plastics; geometry helpers |
-| `js/scene.js` | Lights, camera, mouse and touch, stills. Its first lines document the viewer |
+| `js/scene.js` | Lights, reflections (bright metal has its own, or chrome looks grey from the front; both are mirrored for left-handed guitars), camera, mouse and touch, stills. Its first lines document the viewer |
 | `js/app.js` | The page: option panel, search, undo, automatic camera, export |
 
 ## Rules and traps

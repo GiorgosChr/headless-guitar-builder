@@ -28,21 +28,23 @@ const EXPOSURE = 1.78, AMBIENT = .45, ROOM = 1600;   // ROOM: distance of the so
 const BOXES = [
   { az: -38, el: 27, w: 1200, h: 1450, L: 5.5, key: 1.75 },
   { az: -33, el: -13, w: 620, h: 1250, L: 2.2 },                            // a white panel: from the front it shows only in the forearm facet of a gloss body
+  { az: -90, el: -20, w: 1100, h: 1500, L: .9 },                           // the same for the angle the site opens with. Large and dim: the facet shows, and so does the colour under it
   { az: 64, el: 6, w: 420, h: 1900, L: 3.6, key: .35 },
   { az: -112, el: 8, w: 260, h: 1900, L: 6 },
   { az: 128, el: 12, w: 300, h: 1900, L: 6 },
   { az: 0, el: 86, w: 1800, h: 700, L: 1.5 },                               // weak: with light from the sides the strings gleam and the frets stay dark, as in product photos
 ];
 const dirOf = (az, el, out = new THREE.Vector3()) => out.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
-function studioEnvironment(renderer) {
-  const s = new THREE.Scene(), glsl = (fragmentShader, uniforms = {}, side = THREE.DoubleSide) => new THREE.ShaderMaterial({ side, uniforms, vertexShader: 'varying vec2 vUv; varying vec3 vDir; void main(){ vUv = uv; vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vUv; varying vec3 vDir;' + fragmentShader });
+// metal: what bright metal parts reflect instead. White cards behind the camera and where the default view is mirrored to, as photographers use them, or flat chrome shows only the dark room
+function studioEnvironment(renderer, side, metal) {
+  const s = new THREE.Scene(), glsl = (fragmentShader, uniforms = {}, faces = THREE.DoubleSide) => new THREE.ShaderMaterial({ side: faces, uniforms, vertexShader: `varying vec2 vUv; varying vec3 vDir; void main(){ vUv = uv; vDir = position * vec3(${side}., 1., 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: 'varying vec2 vUv; varying vec3 vDir;' + fragmentShader });
   // room: pale floor, dark ceiling, a dim wide glow behind the camera so gloss black still shows its surface
-  s.add(new THREE.Mesh(new THREE.SphereGeometry(4000, 64, 32), glsl('void main(){ vec3 d = normalize(vDir); float floorLight = smoothstep(.05, -.7, d.y); float front = smoothstep(.2, 1., d.z); float v = mix(.03, .1, floorLight) + front * mix(.02, .15, smoothstep(-.3, .3, d.y)) * smoothstep(.95, .3, d.y); gl_FragColor = vec4(vec3(v), 1.); }', {}, THREE.BackSide)));
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(4000, 64, 32), glsl('void main(){ vec3 d = normalize(vDir); float floorLight = smoothstep(.05, -.7, d.y); float front = smoothstep(.2, 1., d.z); float v = mix(.03, .1, floorLight) + front * mix(.02, .15, smoothstep(-.3, .3, d.y)) * smoothstep(.95, .3, d.y); ' + (metal ? 'v += smoothstep(-.1, .66, d.z) * mix(.44, 1.14, smoothstep(-.6, .3, d.y + .15 * d.x)) + smoothstep(.86, .985, dot(vec3(abs(d.x), d.yz), vec3(.824, -.105, .556))) * mix(.15, .35, smoothstep(-.35, .15, d.y));' : '') + 'gl_FragColor = vec4(vec3(v), 1.); }', {}, THREE.BackSide)));
   for (const b of BOXES) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), glsl('uniform float L; void main(){ vec2 p = abs(vUv - .5) * 2.; float edge = smoothstep(1., .45, p.x) * smoothstep(1., .75, p.y); gl_FragColor = vec4(vec3(L * edge * mix(.55, 1.15, exp(-dot(p, p) * 1.1))), 1.); }', { L: { value: b.L } })); Object.assign(m.material, { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });   // adds to the room, so its soft edge fades into it
-    m.position.copy(dirOf(b.az, b.el)).multiplyScalar(ROOM); m.lookAt(0, 0, 0); s.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), glsl('uniform float L; void main(){ vec2 p = abs(vUv - .5) * 2.; float edge = smoothstep(1., .45, p.x) * smoothstep(1., .75, p.y); gl_FragColor = vec4(vec3(L * edge * mix(.55, 1.15, exp(-dot(p, p) * 1.1))), 1.); }', { L: { value: b.L * (metal ? .4 : 1) } })); Object.assign(m.material, { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });   // adds to the room, so its soft edge fades into it
+    m.position.copy(dirOf(b.az * side, b.el)).multiplyScalar(ROOM); m.lookAt(0, 0, 0); s.add(m);
   }
-  const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, 0, 10, 9000, { size: 512 }).texture; s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); return t;
+  const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, 0, 10, 9000, { size: 512 }); s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); return t;
 }
 
 // ---- Shading model (global tweaks to three's chunks) ----
@@ -138,7 +140,9 @@ export async function createViewer(canvas) {
   if (!gl) throw new Error('This browser cannot show the 3D guitar: WebGL 2 is not available. Try an up-to-date browser, or turn on hardware acceleration.');
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true }); renderer.autoClear = true; renderer.setClearColor(0, 0); setBakeRenderer(renderer);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 100, 10000), orthoCamera = new THREE.OrthographicCamera(), CENTRE = 270;
-  scene.environment = studioEnvironment(renderer); patchChunks(CENTRE);
+  let studio;      // a left-handed guitar stands in the mirrored studio, so it looks just like the right-handed one
+  const furnish = side => { if (studio?.side === side) return; studio?.maps.forEach(t => t.dispose()); studio = { side, maps: [false, true].map(metal => studioEnvironment(renderer, side, metal)) }; scene.environment = studio.maps[0].texture; };
+  furnish(1); patchChunks(CENTRE);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const lights = BOXES.filter(b => b.key).map(b => {
     const l = new THREE.DirectionalLight('#fff', b.key), c = l.shadow.camera; l.castShadow = true; l.shadow.mapSize.set(2048, 4096); l.shadow.bias = -.0001; c.near = ROOM - 750; c.far = ROOM + 750; scene.add(l, l.target); return { l, c, b, d: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() };
@@ -146,7 +150,7 @@ export async function createViewer(canvas) {
   // The studio turns with the camera's azimuth, as if the guitar stood on a turntable. The shadow maps cover what is in view, so close-ups get finer shadows.
   const light = (az, x, y, z, w, h) => {
     scene.environmentRotation.y = az * RAD;
-    for (const o of lights) { dirOf(o.b.az + az, o.b.el, o.d); o.x.set(0, 1, 0).cross(o.d).normalize(); o.y.crossVectors(o.d, o.x); o.l.target.position.set(x, y, z); Object.assign(o.c, { left: -w, right: w, top: h, bottom: -h }); o.c.updateProjectionMatrix(); o.texel = Math.max(w / 1024, h / 2048); o.l.shadow.normalBias = 1.2 * o.texel; }
+    for (const o of lights) { dirOf(o.b.az * side + az, o.b.el, o.d); o.x.set(0, 1, 0).cross(o.d).normalize(); o.y.crossVectors(o.d, o.x); o.l.target.position.set(x, y, z); Object.assign(o.c, { left: -w, right: w, top: h, bottom: -h }); o.c.updateProjectionMatrix(); o.texel = Math.max(w / 1024, h / 2048); o.l.shadow.normalBias = 1.2 * o.texel; }
   };
   const jitter = (o, x, y) => o.l.position.copy(o.d).multiplyScalar(ROOM).addScaledVector(o.x, x * o.b.w).addScaledVector(o.y, y * o.b.h).add(o.l.target.position);
 
@@ -175,23 +179,24 @@ export async function createViewer(canvas) {
   }
   let stats = {};
   const present = (t, target, { inner = [0, 0, 0, 0], outer = inner, straight = 0 } = {}) => { const u = outPass.uniforms; u.inner.value.fromArray(inner); u.outer.value.fromArray(outer); u.straight.value = straight; u.size.value.set(t.w, t.h); draw(outPass, t.sum, target); Object.assign(renderer.info.render, stats); };
-  const prepare = () => scene.traverse(o => { if (!o.userData.noAO) for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } });
+  const prepare = () => scene.traverse(o => { if (!o.userData.noAO) for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) { if (m.metalness === 1 && !/^(black|finish|paint|worn)/.test(m.name)) Object.assign(m, { envMap: studio.maps[1].texture, envMapRotation: scene.environmentRotation }); if (m.onBeforeCompile !== receiveAO) { m.onBeforeCompile = receiveAO; m.needsUpdate = true; } } });
 
   // ---- Camera. `goal` is where it should be; `now` follows like a weight on a spring: that alone gives inertia, smooth zoom and animated views. ----
   // az/el in degrees, x y z = the point looked at (the pivot), far = log of its distance, so equal steps look equal
   const slope = Math.tan(camera.fov / 2 * RAD), smooth = THREE.MathUtils.smoothstep, calm = matchMedia('(prefers-reduced-motion: reduce)'), NEAREST = Math.log(120), CLEAR = 45;
   let L = { top: 702, bottom: -120, end: 155, g: { tail: { Y: -60 } } }, side = 1, hull = [], wide = 385;   // stand-ins until setGuitar
   const whole = w => [0, (L.top + L.bottom) / 2 - 2, -14, (L.top - L.bottom + 24) * 1.07, w];
+  // Between 8 and 26 degrees a gloss top mirrors the white panel and looks washed out
   const VIEWS = {   // az, el, pivot x y z, height and width to fit
     hero: () => [28, 6, ...whole(wide)], front: () => [0, 0, ...whole(wide)], back: () => [180, 0, ...whole(wide)], bass: () => [-90, 0, ...whole(130)], treble: () => [90, 0, ...whole(130)],
-    body: () => [20, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300], neck: () => [164, 46, 0, L.fretAt(6, 0), -10, 250, 110],
+    body: () => [31, 8, 0, 95, -12, 500, wide], heel: () => [214, -8, -8, 205, -20, 280, 300], neck: () => [164, 46, 0, L.fretAt(6, 0), -10, 250, 110],
     bridge: () => [26, 26, 0, (L.bridge.front - L.bridge.tail - 18) / 2 - L.g.dy, 6, L.bridge.front + L.bridge.tail + 75, L.n * 10.5 + 80],
-    head: () => [-26, 10, 0, L.nut.Y + L.head.length / 2 - 8, 2, L.head.length + 85, L.n * 7.2 + 60],
+    head: () => [-18, 10, 0, L.nut.Y + L.head.length / 2 - 8, 2, L.head.length + 85, L.n * 7.2 + 60],
     jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : [100, 4, L.jack.x - 12, -14, -21, 125, 125],
-    controls: () => { const q = [...L.knobs, L.switch], mid = k => q.reduce((t, p) => t + p[k], 0) / q.length; return [20, 12, mid('x'), mid('Y'), 0, 190, 170]; },
-    board: () => [16, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100],
+    controls: () => { const q = [...L.knobs, L.switch], mid = k => q.reduce((t, p) => t + p[k], 0) / q.length; return [31, 12, mid('x'), mid('Y'), 0, 190, 170]; },
+    board: () => [-14, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100],
     radius: () => [0, -66, 0, L.end + 32, 8, 80, 2 * L.halfAt(L.end) + 50],      // low over the body, along the end of the fretboard
-    pickups: () => { const [a, z] = [L.pickups[0].Y, L.pickups.at(-1).Y]; return [16, 14, 0, (a + z) / 2, 2, a - z + 75, L.n * 10.3 + 75]; },
+    pickups: () => { const [a, z] = [L.pickups[0].Y, L.pickups.at(-1).Y]; return [-14, 14, 0, (a + z) / 2, 2, a - z + 75, L.n * 10.3 + 75]; },
     truss: () => L.s.truss === 'wheel' ? [-22, -30, 0, L.end - 6, 2, 80, 95] : [-26, 60, 0, L.nut.Y + L.head.length - 8, -2, 85, 95],
     now: () => { const h = 2 * seen * slope; return [now.az * side, now.el, now.x * side, now.y, now.z, h, h * camera.aspect]; },   // the picture on screen
   };
@@ -291,7 +296,7 @@ export async function createViewer(canvas) {
     renderer, scene, camera, onError: console.error, onzoom() {},
     setGuitar(root, layout) {
       const fit = named || level() < .01 && 'hero'; if (model !== root) { if (model) scene.remove(model); scene.add(model = root); }
-      L = layout; side = root.scale.x < 0 ? -1 : 1; hull = L.outline.filter((_, i) => i % 6 === 0); wide = 2 * Math.max(...hull.map(p => Math.abs(p[0]))) + 40; if (fit) v.view(fit, { keep: true }); else hold(); v.invalidate();
+      L = layout; side = root.scale.x < 0 ? -1 : 1; furnish(side); hull = L.outline.filter((_, i) => i % 6 === 0); wide = 2 * Math.max(...hull.map(p => Math.abs(p[0]))) + 40; if (fit) v.view(fit, { keep: true }); else hold(); v.invalidate();
     },
     view(name, { animate = true, keep = false } = {}) { const p = pose(name, camera.aspect); if (keep) { p.az = goal.az; p.el = goal.el; } p.az += 360 * Math.round((now.az - p.az) / 360); Object.assign(goal, p); if (!animate || calm.matches) jump(); named = name; ease = .4; count = 0; wake(); },
     aspect: name => { const [h, w] = VIEWS[name]().slice(5); return w / h; },
