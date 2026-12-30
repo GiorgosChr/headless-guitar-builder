@@ -32,6 +32,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 - Woods are only these. Body: alder, basswood, swamp ash, ash, mahogany, poplar. Tops: flamed, quilted, spalted, flamed spalted and plain maple, poplar burl. Necks: maple with the pinstriped walnut stripe, maple, walnut, mahogany, roasted maple, and the 5 and 7-piece mixes of maple, walnut and mahogany. Fretboards: ebony (also with less colour variation), royal and pale moon ebony, rosewood, and maple, birdseye and flamed maple, each also roasted.
 - Five neck profiles: rounded C, rounded D, EndurNeck style, asymmetric C and asymmetric V. The last three follow the same slope, from the bass side at the nut to the treble side at the body, but they are different shapes: a thumb flat with two edges, a round belly and a ridge.
 - 22 or 24 frets, always steel: no choice of colour. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
+- Fretboard radius 7.25" to 20", or compound, rounder at the nut: 10"–16", 12"–16", 16"–20". The default is 20", because older links were made with it.
 - On a fixed scale the wood ends in a straight edge behind the bridge, like the Boden Essential; on a multiscale the edge is slanted. The tuner knobs hang behind the wood, never over it.
 - Strandberg's sculpted heel, with visible bolts on bolt-on necks.
 - The jack is on the back like the Kiesel Kyber's, not Strandberg's own, and points diagonally **up** when the guitar is played. The only other choice is the side.
@@ -45,7 +46,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 - Pickups are passive, active, Fishman style or single coils. Covers, coils, pole screws and rings: only what Bare Knuckle and Seymour Duncan sell.
 - A single knob sits midway between where volume and tone would be.
 - The black burst goes over the California burst, so both can be used together.
-- Relic in three levels, light, medium and heavy, wears the whole guitar: finish, neck, fretboard, metal and plastic. Gloss lacquer cracks with it. Medium and heavy also switch the pickups to aged. Strings and frets stay new.
+- Relic in three levels, light, medium and heavy, wears the whole guitar: finish, neck, fretboard, metal and plastic. Gloss lacquer cracks with it. Medium and heavy also switch the pickups to aged. Strings and frets stay new. "Cracked lacquer only" is just those cracks on a guitar that is otherwise new; it needs a gloss top coat.
 - Cracked finish (crackle paint) is only for opaque colours: on the front, the back and sides, or both, with a second colour under the cracks.
 
 **The page**

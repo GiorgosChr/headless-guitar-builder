@@ -1,7 +1,7 @@
 // Studio: renderer, lighting, camera, mouse spin and stills.
 // const viewer = await createViewer(canvas)   throws a readable Error when WebGL2 is missing
 //   setGuitar(root, L)                  show a model (again after every rebuild) and keep it framed
-//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | neck | jack | controls | board | dots | pickups | truss
+//   view(name, { animate = true })      hero | front | back | bass | treble | body | bridge | head | heel | neck | jack | controls | board | dots | radius | pickups | truss
 //   aspect(name)                        width / height of what that view frames
 //   zoomLevel, setZoom(level)           0 = whole guitar, 1 = closest (a few cm of it), even steps
 //   zoomBy(factor)                      1.3 = closer, 1 / 1.3 = further, towards the middle of the canvas
@@ -190,6 +190,7 @@ export async function createViewer(canvas) {
     jack: () => /back/.test(L.s.jack) ? [138, 14, L.backJack.x - 6, L.backJack.Y, -40, 125, 125] : [100, 4, L.jack.x - 12, -14, -21, 125, 125],
     controls: () => { const q = [...L.knobs, L.switch], mid = k => q.reduce((t, p) => t + p[k], 0) / q.length; return [20, 12, mid('x'), mid('Y'), 0, 190, 170]; },
     board: () => [16, 14, 0, L.fretAt(12, 0), 8, 260, 180], dots: () => [-66, 6, -L.nut.half, L.fretAt(12, 0), 4, 180, 100],
+    radius: () => [0, -66, 0, L.end + 32, 8, 80, 2 * L.halfAt(L.end) + 50],      // low over the body, along the end of the fretboard
     pickups: () => { const [a, z] = [L.pickups[0].Y, L.pickups.at(-1).Y]; return [16, 14, 0, (a + z) / 2, 2, a - z + 75, L.n * 10.3 + 75]; },
     truss: () => L.s.truss === 'wheel' ? [-22, -30, 0, L.end - 6, 2, 80, 95] : [-26, 60, 0, L.nut.Y + L.head.length - 8, -2, 85, 95],
     now: () => { const h = 2 * seen * slope; return [now.az * side, now.el, now.x * side, now.y, now.z, h, h * camera.aspect]; },   // the picture on screen
@@ -254,7 +255,7 @@ export async function createViewer(canvas) {
 
   // ---- Mouse, touch, keyboard ----
   canvas.tabIndex = 0; canvas.style.touchAction = 'none'; canvas.style.cursor = 'grab';
-  const held = new Map(), DEG = .36, tilt = d => { goal.el = clamp(goal.el + d, -50, 65); }; let grip = 0, vx = 0, vy = 0, stamp = 0;
+  const held = new Map(), DEG = .36, tilt = d => { goal.el = clamp(goal.el + d, Math.min(-50, goal.el), 65); }; let grip = 0, vx = 0, vy = 0, stamp = 0;      // -50: a view may start lower, and stays there
   const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }, zoomAt = (f, e) => zoom(far => far + Math.log(f), ...at(e));
   const mm = () => 2 * Math.exp(goal.far + grip) * slope / canvas.clientHeight;      // per pixel, at the depth of the spot that was grabbed: it follows the finger exactly
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, e); Object.assign(goal, now); zoomed = vx = vy = 0; grip = Math.log(depthAt(...at(e)) || seen) - goal.far; canvas.style.cursor = 'grabbing'; });

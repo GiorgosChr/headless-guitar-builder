@@ -6,8 +6,8 @@ import { headLayout, fillet } from './head.js';
 export const BODY_T = 42, BOARD_Z = 10, BOARD_T = 6;                  // body thickness, fretboard surface height, fretboard thickness
 export const FRAME = { x0: -190, y0: -125, w: 380, h: 460 };          // region covered by the planar body textures
 export const INCH = 25.4;
-const RADIUS = 20 * INCH, WIRE = { w: 2.62, h: 1.22 }, GAUGES = [46, 36, 26, 17, 13, 10], LOW = [59, 74, 90];   // fretboard radius, medium jumbo wire, string gauges
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const WIRE = { w: 2.62, h: 1.22 }, GAUGES = [46, 36, 26, 17, 13, 10], LOW = [59, 74, 90];   // medium jumbo wire, string gauges
+const sag = (x, r) => r - Math.sqrt(r * r - x * x), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 // Closed body outline [[x, Y]...], about 1 mm apart, widened slightly for more strings. The tail notch is rebuilt between its two walls, both measured on the real
 // guitars: its edge follows the line where the tuners start, flat on a fixed scale and slanted on a multiscale. cut: traced points it replaces, r: corner radii
@@ -42,12 +42,13 @@ export function layout(s) {
   const g = geometry(s), { n, dy } = g, sal = s.shape === 'salen';
   const Yn = -(g.nutY(0) + g.nutY(1)) / 2;                                // mean nut position
   const halfAt = Y => g.edge(-Y);                                         // half width of the fretboard
-  const Yend = -g.fretY(g.frets, .5), boardZ = x => BOARD_Z - (RADIUS - Math.sqrt(RADIUS * RADIUS - x * x));
+  // Fretboard radius: a compound one grows evenly from the nut to the last fret and on to the bridge. Where a round one would leave less than 3.9 mm at the edges, the board gets thicker
+  const Yend = -g.fretY(g.frets, .5), { b: r0, t: r1 } = opt(s, 'radius'), radiusAt = Y => INCH * (r0 + (r1 - r0) * (Yn - Y) / (Yn - Yend)), crown = BOARD_Z + Math.max(0, sag(halfAt(Yend), radiusAt(Yend)) - 2.1), boardZ = (x, Y) => crown - sag(x, radiusAt(Y));
   // Y of fret f at x: frets are straight lines through the outer strings (f = 0 is the nut line)
   const fretAt = (f, x) => { const a = g.fretY(f, 0), b = g.fretY(f, 1), xa = g.stringX(0, a), xb = g.stringX(1, b); return -(a + (b - a) * (x - xa) / (xb - xa)); };
   const strings = Array.from({ length: n }, (_, i) => {
     const u = i / (n - 1), xn = g.stringX(u, g.nutY(u)), xs = g.stringX(u, g.saddleY(u)), yn = -g.nutY(u), ys = -g.saddleY(u), k = n - 6, d = (i < k ? LOW[k - 1 - i] : GAUGES[i - k]) * .0254;
-    const zn = boardZ(xn) + WIRE.h + .3 + d / 2, zs = boardZ(xs) + WIRE.h + 3.4 - u * .6 + d / 2;
+    const zn = boardZ(xn, yn) + WIRE.h + .3 + d / 2, zs = boardZ(xs, ys) + WIRE.h + 3.4 - u * .6 + d / 2;
     return { i, u, d, wound: i < n - 3, nut: [xn, yn, zn], saddle: [xs, ys, zs], at: Y => { const t = (yn - Y) / (yn - ys); return [xn + (xs - xn) * t, Y, zn + (zs - zn) * t]; } };
   });
   const nut = { half: halfAt(Yn), bass: fretAt(0, -halfAt(Yn)), treble: fretAt(0, halfAt(Yn)), Y: Yn };
@@ -64,8 +65,9 @@ export function layout(s) {
   const minis = Array.from({ length: opt(s, 'mini').k }, (_, i) => ({ x: C.mini[0] + e - i * 5, Y: C.mini[1] + i * 18 }));
   const outline = bodyOutline(s.shape, n, g.tail), at = ([x, Y, r]) => [x + e, Y, r], [p, q] = [V.plate.at(-1), V.plate[0]], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0];
   const cover = { outline: fillet([mid, ...V.plate, mid].map(at), 4).slice(1), screws: V.screws.map(at) };
-  const L = { s, n, g, INCH, BODY_T, BOARD_Z, BOARD_T, FRAME, outline, outlineKey: [s.shape, n, g.tail.Y.toFixed(2), g.slope.toFixed(4)].join(), halfAt, boardZ, fretAt, endAt, end, frets: g.frets, radius: RADIUS, wire: WIRE, strings, nut, fan, pickups, knobs, switch: { type: s.switch, x: sw[0] + e, Y: sw[1], angle: C.sw[2] }, minis, cover, bridge: { ...g.bridge, saddles: strings.map(t => t.saddle), pitch: 10.5 } };
-  L.head = headLayout(s, n, nut); L.head.face = Math.max(...strings.map(t => t.nut[2])) - (s.hpiece === 'hipshot-lowpro' ? 11.8 : 6.5);      // height of the wood the headpiece stands on
+  const L = { s, n, g, INCH, BODY_T, BOARD_Z, BOARD_T, FRAME, outline, outlineKey: [s.shape, n, g.tail.Y.toFixed(2), g.slope.toFixed(4)].join(), halfAt, boardZ, fretAt, endAt, end, frets: g.frets, radiusAt, wire: WIRE, strings, nut, fan, pickups, knobs, switch: { type: s.switch, x: sw[0] + e, Y: sw[1], angle: C.sw[2] }, minis, cover, bridge: { ...g.bridge, saddles: strings.map(t => t.saddle), pitch: 10.5 } };
+  const xo = strings[0].nut[0], low = Math.min(1.2, sag(xo, radiusAt(Yn)) - sag(xo, 20 * INCH));      // how much lower than on a 20" radius the outer strings lie at the nut
+  L.head = headLayout(s, n, nut); L.head.face = Math.max(...strings.map(t => t.nut[2])) - (s.hpiece === 'hipshot-lowpro' ? 11.8 : 6.5) - low;      // height of the wood the headpiece stands on: its grooves are level, so it follows the lowest strings
   L.strapButtons = sal ? [{ x: -87 - (n - 6) * 5.4, Y: -111, angle: Math.PI - .1 }, { x: -106 - (n - 6) * 5.4, Y: 276, angle: 0 }] : [{ x: -76 - (n - 6) * 5.4, Y: -120, angle: Math.PI - .1 }, { x: -131 - (n - 6) * 5.4, Y: 282, back: true }];   // the Boden has its upper one on the back of the horn
   L.jack = { x: (sal ? 141 : 148) + e, Y: 2 };                              // the side jack sits on the nearest edge below this
   // Angled cup on the bass side of the back, where the Kyber has it. angle = long axis from +X, the plug leaves along it: up and towards the tail when the guitar is played

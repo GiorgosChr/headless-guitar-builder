@@ -7,7 +7,7 @@ import { woodMaterial } from './woods.js';
 import { bodyMaterials, FINISH_KEYS } from './finish.js';      // the rear cover can match the body
 import { metal, plastic, cavity, F0 } from './materials.js';
 import { slab, rect, circle, slot, box, lathe, knurled, spring, loft, place, batch, remap, refine } from './parts.js';
-export const deps = [...new Set([...FINISH_KEYS, 'frets', 'pu', 'puLay', 'puCover', 'puMetal', 'bobOut', 'bobIn', 'poles', 'poleCol', 'puSolid', 'puSingle', 'rods', 'aged', 'mount', 'truss', 'controls', 'knob', 'switch', 'tipCol', 'mini', 'jack', 'hw', 'cover', 'guard'])];
+export const deps = [...new Set([...FINISH_KEYS, 'frets', 'radius', 'pu', 'puLay', 'puCover', 'puMetal', 'bobOut', 'bobIn', 'poles', 'poleCol', 'puSolid', 'puSingle', 'rods', 'aged', 'mount', 'truss', 'controls', 'knob', 'switch', 'tipCol', 'mini', 'jack', 'hw', 'cover', 'guard'])];
 const { PI, sin, cos, sqrt, hypot, abs, min, max } = Math, TAU = PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ---- helpers ----
@@ -212,12 +212,12 @@ function addPickup(b, s, L, p, surf) {
 // ---- controls ----
 const domed = (r, t, up = .05) => remap(lathe([[r, t], [0, t + up]], 64), (x, y) => [x, y]);
 function knob(b, s, M, spin, { r = 9.5, z0 = .8, h = 15.6 } = {}) {
-  const k = s.knob, t = z0 + h, m = at(M, 0, 0, 0, { rz: spin }), hw = bright(s), mark = (mat, r0, z0, r1, z1) => { const d = .42 * (r1 - r0); b.add(mat, slab(slot(.65, 0, -d, 0, d), .2, { bevel: [0, .05] }), at(m, 0, (r0 + r1) / 2, (z0 + z1) / 2 - .14, { rx: Math.atan2(z1 - z0, r1 - r0) })); };      // indicator line, laid on the slope between two points of the top
+  const k = s.knob, plain = k === 'black-no-line', t = z0 + h, m = at(M, 0, 0, 0, { rz: spin }), hw = plain ? metal('black', 'satin') : bright(s), mark = (mat, r0, z0, r1, z1) => { const d = .42 * (r1 - r0); b.add(mat, slab(slot(.65, 0, -d, 0, d), .2, { bevel: [0, .05] }), at(m, 0, (r0 + r1) / 2, (z0 + z1) / 2 - .14, { rx: Math.atan2(z1 - z0, r1 - r0) })); };      // indicator line, laid on the slope between two points of the top
   if (z0 < 2) b.add(metal('steel'), lathe([[7, 0], [7, .5], [3, .6], [3, z0 + .4]], 40), m);
-  if (/metal/.test(k)) {
+  if (plain || /metal/.test(k)) {
     const inlay = /abalone/.test(k) ? 'abalone' : /pearl/.test(k) && 'pearl';
     b.add(hw, knurled(r, h, { pitch: 1.15, depth: .33, ends: .55 }), at(m, 0, 0, z0));
-    if (inlay) { b.add(hw, lathe([[r - .7, t - .1], [r - .8, t + .12], [r - 1.7, t + .12], [r - 1.75, t - .1]], 64, .08), m); b.add(shell(inlay), domed(r - 1.75, t + .03, .12), m); } else { b.add(metal(s.hw, 'brushed'), domed(r - .6, t + .02), m); mark(plastic(s.hw === 'black' ? '#d9d7d0' : '#141416'), r * .52, t + .08, r * .88, t + .06); }
+    if (inlay) { b.add(hw, lathe([[r - .7, t - .1], [r - .8, t + .12], [r - 1.7, t + .12], [r - 1.75, t - .1]], 64, .08), m); b.add(shell(inlay), domed(r - 1.75, t + .03, .12), m); } else if (plain) b.add(hw, domed(r - .6, t + .02), m); else { b.add(metal(s.hw, 'brushed'), domed(r - .6, t + .02), m); mark(plastic(s.hw === 'black' ? '#d9d7d0' : '#141416'), r * .52, t + .08, r * .88, t + .06); }
   } else if (/plastic/.test(k)) {
     const m1 = plastic(opt(s, 'knob').c[0], { gloss: .78 });
     b.add(m1, lathe([[2, z0], [r - .2, z0], [r + .35, z0 + .5], [r + .35, z0 + 1.4], [r - .3, z0 + 2]], 64), m); b.add(m1, knurled(r, h - 4.2, { type: 'straight', pitch: 1.35, depth: .4, ends: .4 }), at(m, 0, 0, z0 + 1.6));

@@ -1,7 +1,8 @@
 // Wear of a relic: where paint has gone, what shows under it, and the fine cracks in old gloss lacquer. GLSL for finish.js and neck.js.
 import * as THREE from 'three';
 import { bake, keep } from './bake.js';
-export const LEVELS = ['none', 'light', 'medium', 'heavy'];
+export const LEVELS = ['none', 'light', 'medium', 'heavy'], CRACKED = 'cracked-lacquer-only';      // the last one: gloss lacquer cracks as on a medium relic, nothing else ages
+const ageOf = level => level === CRACKED ? 2 : LEVELS.indexOf(level);
 
 export const NOISE = `
 vec3 H(vec3 c, float s){ uvec3 v = uvec3(ivec3(floor(c)) + int(s) * ivec3(57, 131, 1)) * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3(v) * 2.3283064e-10; }
@@ -26,7 +27,7 @@ vec2 net(vec3 q, vec3 k, float s, vec3 up){
 
 // Wear is measured in mm: x > 0 where the finish is gone, and how deep into the bare patch; x < 0 how far from it. y: the same without the small chips
 export const WEAR = `
-uniform int age, spots, opaque; uniform float gloss, soft, grime; uniform vec4 spotA[10], spotB[10];                                // spotA: centre, half axes; spotB: cos, sin, 1 on the back. soft: mm over which the finish thins out, small where it chips; grime: how dirty bare wood gets
+uniform int age, spots, opaque, only; uniform float gloss, soft, grime; uniform vec4 spotA[10], spotB[10];                                // spotA: centre, half axes; spotB: cos, sin, 1 on the back. soft: mm over which the finish thins out, small where it chips; grime: how dirty bare wood gets; only: 1 = nothing but cracks
 #define BY(a, b, c) (age < 2 ? a : age < 3 ? b : c)
 // N, fbm, wobble and cell again, faster: noise from a texture, and only the 8 closest cells
 precision highp sampler3D; uniform sampler3D grit;
@@ -36,6 +37,7 @@ float mbm(vec3 p, float s){ return M(p, s) * .55 + M(p * 2.1 + 7., s + 1.) * .28
 vec3 sway(vec3 p, float s){ return M3(p, s) - .5; }
 vec4 lump(vec3 p, float s){ vec3 i = floor(p - .5); vec4 r = vec4(9., 9., 0., 0.); for (int k = 0; k < 8; k++) { vec3 c = i + vec3(k & 1, k >> 1 & 1, k >> 2), h = H(c, s); float d = length(c + .2 + .6 * h - p); if (d < r.x) r = vec4(d, r.x, fract(h.x * 57. + h.y * 91.), fract(h.z * 73. + h.x * 37.)); else if (d < r.y) r.y = d; } return r; }
 vec2 wear(vec3 P, vec2 at, vec2 toRim, float rims){
+  if (only == 1) return vec2(-60.);
   vec3 g = P * vec3(1.15, .5, 1.15) + 2.2 * sway(P * .3, 31.) + .9 * sway(P * 1.1, 34.);                             // paint flakes off along the grain
   float rag = 2.6 * (mbm(g * .045, 40.) - .5) + 2.4 * (mbm(g * .13, 43.) - .5) + .85 * (lump(g * .26, 46.).z - .5) + .5 * (lump(g * .62, 47.).z - .5), f = -60.; if (soft > 3.) rag *= .4;
   for (int i = 0; i < spots; i++) { vec4 a = spotA[i], b = spotB[i]; vec2 r = at - a.xy; r = vec2(dot(r, b.xy), dot(r, vec2(-b.y, b.x))) / a.zw; float m = min(a.z, a.w); f = max(f, (1. - length(r)) * m - (b.z < .5 ? toRim.x : toRim.y) * .8 + rag * min(15., .55 * m)); }
@@ -49,7 +51,7 @@ float hair(float x, float w){ return smoothstep(w + .09, w - .04, x); }
 // w: the bare wood, low: the colour without its burst. Returns how much lacquer is left
 float relic(vec3 P, vec3 Up, vec2 worn, vec3 w, vec3 low, inout vec3 col, inout vec3 n, inout float rough, inout float metal, inout float spec){
   float f = worn.x, big = worn.y, lac = 1., lum = dot(col, vec3(.3, .6, .1)), blur = max(soft, .8 * length(dFdx(P))), edge = smoothstep(-blur, blur, f); vec2 slope = vec2(0.);
-  col *= mix(vec3(1.), vec3(1.02, .975, .87), BY(.3, .6, 1.));                                                          // old lacquer is yellow
+  if (only == 0) col *= mix(vec3(1.), vec3(1.02, .975, .87), BY(.3, .6, 1.));                                                          // old lacquer is yellow
   if (gloss > .5) {                                                                                                    // checking: long cracks across the grain, linked by finer nets round the worn spots
     float t = 1.3 * (M(P * .011, 90.) - .5), c = cos(t), s = sin(t); vec3 q = P + 3. * sway(P * .07, 91.); q.xy = mat2(c, -s, s, c) * q.xy;
     vec2 a = net(q, vec3(1. / 40., 1. / 9.5, 1. / 40.), 93., Up), b = net(P + 1.6 * sway(P * .22, 94.), vec3(1. / 7.5), 95., Up);
@@ -57,6 +59,7 @@ float relic(vec3 P, vec3 Up, vec2 worn, vec3 w, vec3 low, inout vec3 col, inout 
     col = mix(col, mix(col * 1.5 + vec3(.028, .031, .037), col * vec3(.5, .46, .4), smoothstep(.08, .26, lum)), l * BY(.45, .6, .75)); lac -= .85 * l;
     slope -= tilt(a.x) * exp(-a.x * a.x * 14.) * step(a.y, BY(.4, .62, .85)) + tilt(b.x) * exp(-b.x * b.x * 14.) * step(b.y, zone * BY(.5, .75, .95));
   }
+  if (only == 1) { n = normalize(vec3(n.xy + slope, n.z)); return clamp(lac, 0., 1.); }
   vec4 ding = lump(P / 13., 100.); if (ding.z < BY(.1, .22, .4)) { float r = ding.x * 13. / (.7 + 1.6 * ding.w); slope += tilt(ding.x * 13.) * 2.2 * r * exp(-r * r * 1.6); }
   slope *= 1. - edge;
   // old wood: browner at the border, greyer the longer it has been bare; dirt lies along the grain
@@ -108,7 +111,7 @@ export function spotsOf(L, level) {
     heavy: [[ax + 10, ay + 12, 56, 112, .14, 0], [hx - 6, hy - 6, 24, 46, -.35, 0], [wx + 6, wy + 14, 17, 44, .05, 0], [wx + 48, wy - 44, 56, 92, -.12, 1], [ax + 6, ay - 8, 22, 78, .05, 1], [hx - 4, hy, 14, 40, -.3, 1], [horn[0] + 2, horn[1] - 8, 15, 24, 0, 0], [wing[0] - 2, wing[1] - 6, 13, 17, 0, 0], [wing[0] - 2, wing[1] - 6, 11, 14, 0, 1], [52, 86, 13, 30, .3, 0]],
   }[level] || [];
   const v = f => Array.from({ length: 10 }, (_, i) => new THREE.Vector4(...S[i] ? f(S[i]) : [0, 0, 1, 1]));
-  return { grit: grit(), age: LEVELS.indexOf(level), spots: S.length, spotA: v(q => q.slice(0, 4)), spotB: v(q => [Math.cos(q[4]), Math.sin(q[4]), q[5], 0]) };
+  return { grit: grit(), age: ageOf(level), only: +(level === CRACKED), spots: S.length, spotA: v(q => q.slice(0, 4)), spotB: v(q => [Math.cos(q[4]), Math.sin(q[4]), q[5], 0]) };
 }
 
 // ---- necks, heads and fretboards: the worn version of a finished material ----
@@ -142,14 +145,14 @@ void bake(vec2 p){
 const pixel = (...c) => { const t = new THREE.DataTexture(new Uint8Array([...c, 255]), 1, 1); t.needsUpdate = true; return t; }, WHITE = pixel(255, 255, 255), LEVEL = pixel(128, 128, 255);
 // m: the finished material, raw: the same piece of bare wood, both with uvs in mm. region and ppm: as in bake. o: { spots: [[x, Y, half axes, angle]], hem: outline [[x, Y]] whose edge wears, board: layout for a fretboard, soft, grime, amber: under clear lacquer, which goes amber }
 export function wornPart(level, m, raw, { region, ppm }, { spots = [], hem = [[1e4, 1e4], [1e4, 2e4]], board, soft = .09, grime = 1, amber = false } = {}) {
-  const age = LEVELS.indexOf(level); if (!age) return m;
-  return keep('worn' + JSON.stringify([age, m.userData.key || m.uuid, raw?.userData.key, region, spots, hem, soft, grime, amber, board && [board.outlineKey, board.frets, board.strings.map(t => t.nut)]]), () => {
+  const age = ageOf(level), only = level === CRACKED; if (!age || only && (board || m.clearcoat < .9 || m.clearcoatRoughness > .1)) return m;
+  return keep('worn' + JSON.stringify([level, m.userData.key || m.uuid, raw?.userData.key, region, spots, hem, soft, grime, amber, board && [board.outlineKey, board.frets, board.strings.map(t => t.nut)]]), () => {
     const line = new THREE.DataTexture(new Float32Array(hem.flatMap(q => [q[0], q[1], 0, 1])), hem.length, 1, THREE.RGBAFormat, THREE.FloatType); line.needsUpdate = true;
     const place = t => t ? new THREE.Vector4(t.repeat.x, t.repeat.y, t.offset.x, t.offset.y) : new THREE.Vector4(0, 0, .5, .5), four = f => Array.from({ length: 10 }, (_, i) => new THREE.Vector4(...spots[i] ? f(spots[i]) : [0, 0, 1, 1])), F = board ? Array.from({ length: board.frets + 1 }, (_, i) => new THREE.Vector2(board.fretAt(i, 0), board.fretAt(i, 1) - board.fretAt(i, 0))) : [];
-    const b = bake({ region, ppm, key: 'worn part', frag: PART, uniforms: { age, gloss: +(m.clearcoat > .9 && m.clearcoatRoughness < .1), soft, grime, amber: +amber, side: board ? new THREE.Vector4(board.nut.Y, board.halfAt(board.nut.Y), board.end, board.halfAt(board.end)) : new THREE.Vector4(), opaque: +!m.name.startsWith('wood'), spots: spots.length, spotA: four(q => q.slice(0, 4)), spotB: four(q => [Math.cos(q[4] || 0), Math.sin(q[4] || 0), 0, 0]), mapC: m.map || WHITE, tC: place(m.map), mapN: m.normalMap || LEVEL, tN: place(m.normalMap), mapO: m.roughnessMap || WHITE, tO: place(m.roughnessMap), raw: raw?.map || WHITE, tR: place(raw?.map), hem: line, low: Math.min(...hem.map(q => q[1])) - 14, grit: grit(), tint: m.color, look: new THREE.Vector3(m.roughness, m.metalness, m.specularIntensity), kind: +!!board, frets: F.length,
+    const b = bake({ region, ppm, key: 'worn part', frag: PART, uniforms: { age, only: +only, gloss: +(m.clearcoat > .9 && m.clearcoatRoughness < .1), soft, grime, amber: +amber, side: board ? new THREE.Vector4(board.nut.Y, board.halfAt(board.nut.Y), board.end, board.halfAt(board.end)) : new THREE.Vector4(), opaque: +!m.name.startsWith('wood'), spots: spots.length, spotA: four(q => q.slice(0, 4)), spotB: four(q => [Math.cos(q[4] || 0), Math.sin(q[4] || 0), 0, 0]), mapC: m.map || WHITE, tC: place(m.map), mapN: m.normalMap || LEVEL, tN: place(m.normalMap), mapO: m.roughnessMap || WHITE, tO: place(m.roughnessMap), raw: raw?.map || WHITE, tR: place(raw?.map), hem: line, low: Math.min(...hem.map(q => q[1])) - 14, grit: grit(), tint: m.color, look: new THREE.Vector3(m.roughness, m.metalness, m.specularIntensity), kind: +!!board, frets: F.length,
       fret: Array.from({ length: 25 }, (_, i) => F[i] || new THREE.Vector2()), string: Array.from({ length: 9 }, (_, i) => { const t = board?.strings[i]; return t ? new THREE.Vector4(t.nut[0], t.nut[1], t.saddle[0], t.saddle[1] || .01) : new THREE.Vector4(); }) } });
     line.dispose(); for (const t of [b.color, b.normal, b.orm]) { t.repeat.set(1 / region[2], 1 / region[3]); t.offset.set(-region[0] / region[2], -region[1] / region[3]); }
     const w = m.clone(); Object.assign(w, { name: 'worn ' + m.name, map: b.color, normalMap: b.normal, roughnessMap: b.orm, metalnessMap: b.orm, specularIntensityMap: b.orm, clearcoatMap: b.orm, roughness: 1, metalness: 1, specularIntensity: 1 }); w.color.set('#fff'); w.normalScale.setScalar(1);
-    if (m.clearcoat > .9 && m.clearcoatRoughness < .1) w.clearcoatRoughness = [0, .06, .1, .16][age]; return w;
+    if (m.clearcoat > .9 && m.clearcoatRoughness < .1) w.clearcoatRoughness = only ? m.clearcoatRoughness : [0, .06, .1, .16][age]; return w;
   });
 }

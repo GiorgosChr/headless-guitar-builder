@@ -6,7 +6,7 @@ import { woodMaterial } from './woods.js';
 import { metal, plastic, cavity } from './materials.js';
 import { slab, rect, circle, slot, lathe, knurled, tube, bend, spring, warp, place, batch, rounded, remap, refine, drill, inside } from './parts.js';
 import { bodyMaterials } from './finish.js';
-export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover', 'relic'];
+export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'radius', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover', 'relic'];
 const { PI, sin, cos, sqrt, abs, min, max, hypot } = Math, UP = PI / 2, TAIL = { rx: UP }, NOSE = { rx: -UP };   // turn a part's +Z axis to -Y or +Y
 const lerp = (a, b, t) => a + (b - a) * t, clamp = v => min(1, max(0, v));
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), end = (y, a, b) => sqrt(1 - clamp((y - a) / (b - a)) ** 2);   // 1 up to a, then a quarter circle down to 0 at b
@@ -152,7 +152,7 @@ function headpiece(b, s, L) {
   b.add(mat, slab([[a - 1, 0], [c + 1, 0], [c + 1, to], [a - 1, to]], 5.9, { bevel: [.3, 0] }), wide(z0));
   for (const x of xs) b.screw(black, at(x, 17.5, z0 + 13.4), 2.55, 'hex', 'set', .7);
   for (const i of new Set([0, 2, n - 4, n - 2])) { b.add(cavity(), slab(circle(min(2.6, gap / 2 - .7), mid(i), 8.7, 32), .04, { bevel: 0 }), wide(z0 + 12.7)); b.screw(black, at(mid(i), 8.7, z0 + 12.76), min(2.2, gap / 2 - 1), 'phillips', 'csk', .02); }
-  return ({ nut: [x, , z] }) => [[x, Y0 + k * x + to + .6, z - .4], [x, Y0 + k * x, z - .2]];
+  return ({ d, nut: [x, , z] }) => { const low = z0 + 5.9 + d / 2; return [[x, Y0 + k * x + to + .6, min(z - .4, low)], [x, Y0 + k * x, min(z - .2, low + .1)]]; };      // the middle strings of a round fretboard come down to the grooves
 }
 
 // ---- body hardware ----

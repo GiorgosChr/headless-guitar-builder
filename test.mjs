@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (name, context, next) => name === 'three' ? { url: new URL('vendor/three/three.module.js', import.meta.url).href, shortCircuit: true } : name.startsWith('three/addons/') ? { url: new URL('vendor/three/addons/' + name.slice(13), import.meta.url).href, shortCircuit: true } : next(name, context) });
 globalThis.matchMedia = () => ({ matches: false });
-const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js'), { rounded } = await import('./js/parts.js'), neck = await import('./js/neck.js'), { LEVELS } = await import('./js/relic.js');
+const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js'), { rounded } = await import('./js/parts.js'), neck = await import('./js/neck.js'), { LEVELS, CRACKED } = await import('./js/relic.js');
 
 // ---- options and links ----
 const d = D.defaults();
@@ -19,12 +19,13 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
 }
 assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
 assert.equal(D.encode(D.decode('')), '', 'the starting build is a valid link, in the order encode writes');
-assert.deepEqual(D.decode('#top=koa&body=walnut&neck=wenge&board=ziricote&overlay=neck&wire=gold'), d, 'links with removed woods and fret colours still open');
+assert.deepEqual(D.decode('#top=koa&body=walnut&neck=wenge&board=ziricote&overlay=neck&wire=gold&binding=flamed-koa'), d, 'links with removed woods, bindings and fret colours still open');
 
 assert(rounded([[0, 0], [9, 0], [9, 0], [9, 9], [0, 9], [0, 0]]).every(q => Number.isFinite(q.x + q.y + q.nx + q.ny)), 'outlines with a point given twice');
 
 // ---- relic and cracked finish ----
-assert.deepEqual(D.GROUPS.find(g => g.id === 'relic').opts.map(o => o.id), LEVELS, 'levels of data.js and relic.js');
+assert.deepEqual(D.GROUPS.find(g => g.id === 'relic').opts.map(o => o.id).filter(id => id !== CRACKED), LEVELS, 'levels of data.js and relic.js');
+assert.equal(D.normalise({ relic: CRACKED }).relic, CRACKED); assert.equal(D.normalise({ relic: CRACKED, coat: 'satin-matte' }).relic, 'none', 'only gloss lacquer cracks');
 for (const [o, ...want] of [[{ finish: 'solid', crack: 'all' }, true, true], [{ finish: 'solid', crack: 'front' }, true, false], [{ finish: 'metal', crack: 'back' }, false, true], [{ finish: 'trans', crack: 'all' }, false, false], [{ finish: 'custom', customKind: 'translucent', crack: 'all' }, false, false]]) assert.deepEqual([false, true].map(rear => D.cracked(D.normalise(o), rear)), want, 'only opaque colours crack: ' + JSON.stringify(o));
 
 // ---- neck profiles: the crest of the last three runs from the bass side at the nut to the treble side at the body, each in its own shape ----
@@ -64,6 +65,13 @@ export function overlaps(input) {
 }
 const ids = id => D.GROUPS.find(g => g.id === id).opts.map(o => o.id), scales = [...ids('fixed').map(fixed => ({ scaleType: 'fixed', fixed })), ...ids('multi').map(multi => ({ scaleType: 'multi', multi }))];
 overlaps(D.decode(''));
+// fretboard radius: a compound one grows from the nut to the last fret. The strings clear every fret, and the board keeps enough wood at its edges
+{ const C = layout(D.normalise({ radius: '10-16' })); near(C.radiusAt(C.nut.Y), 254); near(C.radiusAt(-C.g.fretY(C.frets, .5)), 406.4); }
+for (const radius of ids('radius')) for (const strings of ids('strings')) for (const sc of scales) {
+  const s = D.normalise({ radius, strings, ...sc }), L = layout(s), at = ' #' + D.encode(s);
+  for (const t of L.strings) for (let f = 1; f <= L.frets; f++) { const [x, Y, z] = t.at(-L.g.fretY(f, t.u)); assert(z - t.d / 2 - L.boardZ(x, Y) - L.wire.h > .3, `string ${t.i} too close to fret ${f}${at}`); }
+  assert(L.boardZ(L.halfAt(L.end), L.end) - L.BOARD_Z + L.BOARD_T > 3.8, 'fretboard too thin at its edges' + at);
+}
 // the headpiece stands on wood to its last corner
 for (const tip of ids('tip')) for (const strings of ids('strings')) for (const hpiece of ids('hpiece')) for (const nut of ['bone', 'zero-fret']) for (const sc of scales) {
   const s = D.normalise({ tip, strings, hpiece, nut, ...sc }), { head: H, nut: { half } } = layout(s);

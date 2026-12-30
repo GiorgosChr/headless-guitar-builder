@@ -22,7 +22,7 @@ Then open the printed file with the Read tool. A list can also come from a file:
 | Key | Meaning |
 | --- | --- |
 | `s` | The build. Empty: the one the site opens with. `a=b&c=d`: a link, everything else at its default. `+a=b`: the opening build with changes |
-| `view` | hero, front, back, bass, treble, body, bridge, head, heel, neck, jack, controls, board, dots, pickups or truss |
+| `view` | hero, front, back, bass, treble, body, bridge, head, heel, neck, jack, controls, board, dots, radius, pickups or truss |
 | `cam` | Instead of `view`: `{"az":25,"el":-18,"dist":420,"target":[40,-45,0]}`, degrees and mm. az 90 is the treble side, 180 the back |
 | `only` | Shows only some parts: `"neck,hardware"` (body, neck, hardware, electronics) |
 | `w`, `h`, `back` | Size in pixels and background colour |

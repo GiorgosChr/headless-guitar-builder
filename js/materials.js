@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { LEVELS } from './relic.js';
 const cache = new Map(), once = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
-let age = 0; export const setAge = level => { age = LEVELS.indexOf(level); };                   // for the parts built next: how worn their metal and plastic is
+let age = 0; export const setAge = level => { age = Math.max(0, LEVELS.indexOf(level)); };                   // for the parts built next: how worn their metal and plastic is
 const P = (o, wears) => { const m = new THREE.MeshPhysicalMaterial(o); if (age && wears !== undefined) Object.assign(m.defines, { WORN: age, WEARS: wears }); return m; }, lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 
 // Tiling surface texture, 10 mm square: normal map plus roughness variation around 1

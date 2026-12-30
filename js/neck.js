@@ -9,7 +9,7 @@ import { wornPart } from './relic.js';
 import { metal, plastic, cavity } from './materials.js';
 import { bake } from './bake.js';
 import { mesh, screw, refine, drill } from './parts.js';
-export const deps = ['shape', 'strings', 'scaleType', 'multi', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'truss', 'topType', 'top', 'body', 'board', 'treat', 'frets', 'bridge', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
+export const deps = ['shape', 'strings', 'scaleType', 'multi', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'truss', 'topType', 'top', 'body', 'board', 'treat', 'frets', 'radius', 'bridge', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
   'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'crack', 'under', 'coat', 'relic'];   // the last ones for painted necks and heads
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -211,7 +211,7 @@ function fret(L, f, lift = 0) {
   // rounded ends: the section shrinks like a sphere over the last c mm
   const st = [...range(5, 0, Math.PI / 2).map(a => [X[0] + c * (1 - Math.cos(a)) / q, -Math.cos(a), Math.sin(a)]), ...range(14, X[0] + c / q, X[1] - c / q).slice(1, -1).map(x => [x, 0, 1]), ...range(5, Math.PI / 2, 0).map(a => [X[1] - c * (1 - Math.cos(a)) / q, Math.cos(a), Math.sin(a)])];
   return sheet(st.map(([x, t, e]) => {
-    const Y = Y0 + k * x, ux = x / L.radius, uz = Math.sqrt(1 - ux * ux), z = L.boardZ(x, Y) - .03, sx = -k / q, sy = 1 / q;                       // u: up, s: across the fret
+    const Y = Y0 + k * x, ux = x / L.radiusAt(Y), uz = Math.sqrt(1 - ux * ux), z = L.boardZ(x, Y) - .03, sx = -k / q, sy = 1 / q;                       // u: up, s: across the fret
     return range(12, 0, Math.PI).map(a => { const co = -Math.cos(a), si = Math.sin(a), A = co * e * w / 2, U = si * e * h; let n = [t / c * sy + co * e / (w / 2) * sx, -t / c * sx + co * e / (w / 2) * sy, 0], v = si * e / h; n = [n[0] + v * ux, n[1], v * uz]; const l = Math.hypot(...n) || 1; return [x + A * sx + U * ux, Y + A * sy, z + U * uz, n[0] / l, n[1] / l, n[2] / l]; });
   }), true);
 }
@@ -298,10 +298,10 @@ function inlays(s, L, topZ, add) {
   groups.forEach((g, i) => g.length && add(mergeGeometries(g), inlayMaterial(s.inlayMat, mat.c[i]))); if (under.length) add(mergeGeometries(under), plastic('#120e0b', { gloss: .3 }));
   if (blacks.length) add(mergeGeometries(blacks.map(([cx, cy, A, B, lift]) => sheet(range(44).map(t => { const a = A(t), b = B(t); return range(5).map(u => on(cx + lerp(a[0], b[0], u), cy + lerp(a[1], b[1], u), lift)); }), sheetFlip(A, B)))), acrylic('#101012'));
 }
-function sideDots(s, L, add) {
+function sideDots(s, L, topZ, add) {
   const c = { 'luminlay-green': ['#b4f2a8', .3], 'luminlay-blue': ['#9bd6ff', .3], 'luminlay-orange': ['#ffbd74', .3], white: ['#f4f3ee', 0], black: ['#0c0c0d', 0], 'white-side-bars': ['#f4f3ee', 0] }[s.side], bar = s.side.includes('bars'), g = [], rim = [];
   for (const f of MARKS) if (f <= L.frets) for (const o of f % 12 ? [0] : bar ? [-3.4, 3.4] : [-2.3, 2.3]) {
-    const x0 = -L.halfAt(L.fretAt(f - .5, 0)), Y = (L.fretAt(f, x0) + L.fretAt(f - 1, x0)) / 2 + o, z = (JOINT + L.boardZ(x0, Y) - .9) / 2 + .35, a = bar ? 2.6 : 0, r = bar ? .75 : 1.15;
+    const x0 = -L.halfAt(L.fretAt(f - .5, 0)), Y = (L.fretAt(f, x0) + L.fretAt(f - 1, x0)) / 2 + o, a = bar ? 2.6 : 0, r = bar ? .75 : 1.15, z = Math.min((JOINT + L.boardZ(x0, Y) - .9) / 2 + .35, s.radius === '20' ? 99 : topZ(x0, Y) - r - .1);      // below the edge of a scallop as well; at 20" they stay where saved links have them
     for (const [k, d, to] of [[0, .03, g], [.1, .018, rim]]) { const x = -L.halfAt(Y) - d, p = range(31, 0, 2 * Math.PI * 31 / 32).map(t => [x, Y + Math.cos(t) * (r + k) + Math.sign(Math.cos(t)) * a, z + Math.sin(t) * (r + k), -1, 0, 0]); to.push(sheet([p, p.map(() => [x, Y, z, -1, 0, 0])].map(r => [...r, r[0]]), true)); }
   }
   add(mergeGeometries(g), acrylic(...c)); add(mergeGeometries(rim), plastic('#120e0b', { gloss: .3 }));
@@ -324,6 +324,6 @@ export function build(s, L, surf) {
   if (board.binding.length) add(mergeGeometries(board.binding), s.boardBind === 'flamed-maple' ? woodMaterial('flamed-maple', { region, finish: 'gloss' }) : plastic(bind.c[0], { gloss: .6 }));
   add(mergeGeometries(board.dark), plastic('#1d140d', { gloss: .2 }));
   add(mergeGeometries(range(L.frets - 1, 1, L.frets).map(f => fret(L, f))), metal('steel', 'polished'));
-  nutParts(s, L, add); inlays(s, L, topZ, add); sideDots(s, L, add);
+  nutParts(s, L, add); inlays(s, L, topZ, add); sideDots(s, L, topZ, add);
   return g;
 }

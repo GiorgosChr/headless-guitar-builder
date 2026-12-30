@@ -136,7 +136,7 @@ function draw(id) {
 }
 
 // Moves the camera only when the changed part is out of frame, faces away or is too small to judge, and never while the user is steering.
-// Option groups, the view that shows them, points that must be in view: x, y, z and the way they face (nz 1 front, -1 back, 0 either; nx -1 bass side), and how near the camera must be (mm)
+// Option groups, the view that shows them, points that must be in view: x, y, z and the way they face (nz 1 front, -1 back, 0 either; nx -1 bass side; ny -1 tail), and how near the camera must be (mm)
 const on = (nz, x = 90, y = 60) => [[-x, y, nz < 0 ? -42 : 0, nz], [x, y, nz < 0 ? -42 : 0, nz]], onBack = test => test.test(S.rear) ? 0 : 1, ends = nz => [[0, L.top, 0, nz], [0, L.bottom, 0, nz]], fret = (f, nz = 1, nx = 0) => [[nx * L.nut.half, L.fretAt(f, 0), 8, nz, nx]];
 const LOOK = [
   ['shape hand', 'hero', () => ends(0)], ['strings scaleType multi fixed frets', 'front', () => ends(1)],
@@ -145,7 +145,7 @@ const LOOK = [
   ['finish trans burst solid metal sparkle special customColor customKind', 'front', () => on(onBack(/^match-top/))], ['crack under', () => S.crack === 'back' ? 'back' : 'front', () => on(S.crack === 'back' ? -1 : 1)], ['coat', () => /body/.test(S.coat) ? 'back' : 'front', () => on(/body/.test(S.coat) ? -1 : onBack(/^match-top/))], ['cali caliW edge edgeW', 'front', () => on(onBack(/with-bursts/))],
   ['rear cover', 'back', () => on(-1)], ['tremCover', 'back', () => [[0, 36, -42, -1]]],
   ['profile', 'neck', () => [[0, L.fretAt(6, 0), -20, -1]], 1100], ['neck neckFin', 'back', () => [[0, L.end + 200, -20, -1]]], ['tip overlay headFin nut hpiece', 'head', () => [[0, L.nut.Y + 12, 8, 1]], 900],
-  ['board treat', 'front', () => fret(12)], ['inlay inlayMat boardBind scallop', 'board', () => fret(12), 1300], ['side', 'dots', () => fret(12, 0, -1), 800],
+  ['board treat', 'front', () => fret(12)], ['inlay inlayMat boardBind scallop', 'board', () => fret(12), 1300], ['side', 'dots', () => fret(12, 0, -1), 800], ['radius', 'radius', () => [...fret(L.frets), [0, L.end, 8, -.9, 0, -1]], 500],
   ['pu puLay puCover mount', 'body', () => on(1, 40, 70), 1500], ['puMetal bobOut bobIn poles poleCol puSolid puSingle rods aged', 'pickups', () => L.pickups.map(p => [0, p.Y, 0, 1]), 700], ['controls knob switch tipCol mini', 'controls', () => [...L.knobs, L.switch].map(({ x, Y }) => [x, Y, 5, 1]), 900],
   ['jack', 'jack', () => [/back/.test(S.jack) ? [L.backJack.x, L.backJack.Y, -42, -1] : [L.jack.x - 12, -14, -21, 0, 1]], 900], ['truss', 'truss', () => S.truss === 'wheel' ? [[0, L.end - 6, 5, 1]] : [[0, L.nut.Y + L.head.length, -1, 0]], 260],
   ['hw', 'bridge', () => [[0, -30, 8, 0]]], ['bridge', 'bridge', () => [[0, -30, 8, 1]], 900],
@@ -154,7 +154,7 @@ let steering = false;
 function look(id) {
   const rule = LOOK.find(([ids]) => ids.split(' ').includes(id)); if (!rule || steering) return;
   const [, view, at, near = 1e9] = rule, { camera } = viewer, m = guitar.root.matrixWorld, p = camera.position.clone(), c = camera.position;
-  const lost = ([x, y, z, nz, nx = 0]) => { p.set(x, y, z).applyMatrix4(m); const away = (c.z - p.z) * nz + (c.x - p.x) * nx * m.elements[0] < 0, far = p.distanceTo(c) > near; p.project(camera); return away || far || Math.max(Math.abs(p.x), Math.abs(p.y)) > 1; };
+  const lost = ([x, y, z, nz, nx = 0, ny = 0]) => { p.set(x, y, z).applyMatrix4(m); const away = (c.z - p.z) * nz + (c.x - p.x) * nx * m.elements[0] + (c.y - p.y) * ny < 0, far = p.distanceTo(c) > near; p.project(camera); return away || far || Math.max(Math.abs(p.x), Math.abs(p.y)) > 1; };
   if (at().some(lost)) go(view.call ? view() : view);
 }
 

@@ -56,6 +56,7 @@ Colours go in `TRANS`, `BURSTS`, `SOLIDS`, `METALS`, `SPARKLES` or `SPECIALS`. T
 ## A part
 
 - Its position belongs in `js/layout.js`, never in the part itself.
+- Whatever follows the curve of the fretboard takes its height from `L.boardZ(x, Y)`, 10 in the middle; `L.radiusAt(Y)` is the radius there, in mm. Where a round radius would leave less than 3.9 mm of wood at the edges of a wide board, the board gets thicker and its middle higher.
 - A bridge is `BR(name, front, tail)`, in mm from the saddles to its front edge and to where the tuner knobs start, plus an entry in `BUILD` in hardware.js. The tail edge of the body follows it.
 - parts.js has the shapes: `slab`, `lathe`, `loft`, `tube`, `knurled`, `spring`, `screw`. Collect them with `batch()`, which merges them into one mesh per material.
 - Give every edge a small radius (`bevel`); a perfectly sharp edge catches no light and looks fake.

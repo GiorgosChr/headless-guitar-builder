@@ -18,7 +18,6 @@ W('Swamp Ash', '#e2c8a2', '#b58c5e', { ring: [5.4, .7, -2.4, .9], jitter: .2, po
 W('Ash', '#e3d3b6', '#ad8b60', { ring: [3.5, .62, -2.2, .9], cut: 'side', jitter: .16, pore: [.8, 5, .26, 1, .6], p: '#97774f' });
 W('Mahogany', '#a5714f', '#85533a', { cut: 'side', ring: [7, .35, 2, .8], pore: [.55, 3.5, .22, 0, .65], p: '#57301f', ribbon: .35 });
 W('Walnut', '#7d6552', '#4a382d', { ring: [3.6, .55, 2.6, .9], line: [.6, .35], jitter: .13, pore: [.75, 4, .24, .3, .7], p: '#30221b', c: '#4b3a30', streak: [.6, 11], fibre: .1 });
-W('Flamed Koa', '#ae7b4e', '#76482a', { ring: [5, .45, 2, .8], pore: [.4, 4, .2, 0], p: '#4f2c16', c: '#5f3a22', streak: [.45, 8], fibre: .08, ...FLAME(1.2) });
 W('Maple', '#e5ccab', '#c9a67c', { ...MAPLE });
 W('Flamed Maple', '#e4c9a6', '#c8a476', { ...MAPLE, ...FLAME(1.3) });
 W('Quilted Maple', '#e6cda9', '#c89f70', { ...MAPLE, jitter: .02, line: [.35, .2], c: '#b87a3c', fig: ['quilt', 1, 1.2] });
@@ -103,7 +102,7 @@ export const BRIDGES = [BR('Hipshot Solo (individual bridges)', 7.8, 43), BR('Hi
 const is = (k, ...v) => s => v.includes(s[k]);
 const hasTop = s => s.topType !== 'none';
 const paints = s => s.finish !== 'natural', filled = s => /^(solid|metal)$/.test(s.finish) || s.finish === 'custom' && s.customKind !== 'translucent';
-const scales = a => a.map(([b, t]) => ({ id: b === t ? `${b}` : `${b}-${t}`, name: b === t ? `${b}"` : `${b}"–${t}"`, b, t }));
+const inches = a => a.map(([b, t]) => ({ id: b === t ? `${b}` : `${b}-${t}`, name: b === t ? `${b}"` : `${b}"–${t}"`, b, t }));
 const G = (id, label, ui, opts, x = {}) => ({ id, label, ui, opts: typeof opts === 'string' ? L(opts) : opts, ...x });
 export const SECTIONS = [
   ['Model', [
@@ -111,8 +110,8 @@ export const SECTIONS = [
     G('hand', 'Orientation', 'chips', 'Right-handed; Left-handed'),
     G('strings', 'Strings', 'chips', ['6', '7', '8', '9'].map(n => ({ id: n, name: n })), { def: '7' }),
     G('scaleType', 'Scale', 'chips', 'Multiscale; Fixed'),
-    G('multi', 'Multiscale length (bass–treble)', 'chips', scales([[26.5, 25.5], [27, 25.5], [27, 26.5]]), { def: '26.5-25.5', when: is('scaleType', 'multiscale') }),
-    G('fixed', 'Fixed scale length', 'chips', scales([25.5, 26.5, 27].map(v => [v, v])), { when: is('scaleType', 'fixed'), def: '25.5' }),
+    G('multi', 'Multiscale length (bass–treble)', 'chips', inches([[26.5, 25.5], [27, 25.5], [27, 26.5]]), { def: '26.5-25.5', when: is('scaleType', 'multiscale') }),
+    G('fixed', 'Fixed scale length', 'chips', inches([25.5, 26.5, 27].map(v => [v, v])), { when: is('scaleType', 'fixed'), def: '25.5' }),
   ]],
   ['Body', [
     G('joint', 'Construction', 'chips', 'Bolt-on; Set neck; Neck-through'),
@@ -124,7 +123,7 @@ export const SECTIONS = [
     G('match', 'Top layout', 'chips', 'Bookmatched; Single piece; Chevron', { when: hasTop }),
     G('ash', 'Ash treatment', 'chips', 'None; Antique Ash; Blacked Out Ash; Summer Ash', { when: s => /ash$/.test(s.body) }),
     G('edges', 'Body edges', 'chips', 'Standard; Beveled; Rounded; Sculpted'),
-    G('binding', 'Body binding', 'chips', [...L('None; Natural Top Wood'), ...L('Natural Top Wood on Bevel', { when: s => s.edges !== 'standard' }), ...L('Deep Natural Top Wood; Multi-Layer; Black; White; Cream; Abalone; Flamed Koa')]),
+    G('binding', 'Body binding', 'chips', [...L('None; Natural Top Wood'), ...L('Natural Top Wood on Bevel', { when: s => s.edges !== 'standard' }), ...L('Deep Natural Top Wood; Multi-Layer; Black; White; Cream; Abalone')]),
     G('fhole', 'F-hole', 'chips', 'None; F-hole', { when: is('shape', 'salen') }),
   ]],
   ['Finish', [
@@ -149,7 +148,7 @@ export const SECTIONS = [
     G('flakeStyle', 'Infusion level', 'chips', 'Standard; Artistry', { when: s => s.flake !== 'none' }),
     G('coat', 'Top coat', 'chips', 'Clear Gloss; Satin Matte; Ultra-Thin Raw Tone Satin; Tung Oil; Gloss Top / Raw Tone Body; Gloss Top / Tung Oil Body'),
     G('rear', 'Back & sides', 'chips', 'Match Top (with bursts); Match Top Colour (no bursts); Natural Clear; Black Back & Sides; Black Sides w/ Black Burst Back; White Back & Sides'),
-    G('relic', 'Relic', 'chips', [['none', 'None'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']].map(([id, name], i) => ({ id, name, also: { aged: i > 1 ? 'aged' : 'new' } })), { hint: 'Worn finish, neck and hardware. A gloss top coat is cracked as well.' }),
+    G('relic', 'Relic', 'chips', [['none', 'None'], ['cracked-lacquer-only', 'Cracked lacquer only', s => /gloss/.test(s.coat)], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']].map(([id, name, when]) => ({ id, name, when, also: { aged: /medium|heavy/.test(id) ? 'aged' : 'new' } })), { hint: 'Worn finish, neck and hardware; a gloss top coat cracks as well. Or only the cracks, on a gloss top coat that is otherwise new.' }),
   ]],
   ['Neck', [
     G('neck', 'Neck wood', 'wood', NECKS, { def: '3-piece-maple-pinstriped-walnut-stripe' }),
@@ -165,6 +164,7 @@ export const SECTIONS = [
     G('board', 'Fretboard wood', 'wood', BOARD_WOODS, { def: 'palemoon-ebony' }),
     G('treat', 'Fretboard treatment', 'swatch', [...TINTS, ...L('Black Denim #2c3036; Painted White #f2f0ea')]),
     G('frets', 'Fret count', 'chips', ['22', '24'].map(n => ({ id: n, name: n })), { def: '24' }),
+    G('radius', 'Fretboard radius', 'chips', inches([...[7.25, 9.5, 10, 12, 14, 16, 20].map(v => [v, v]), [10, 16], [12, 16], [16, 20]]), { def: '20', hint: 'A small number is rounder, a large one flatter. Two numbers: rounder at the nut, flatter towards the body.' }),
     G('inlay', 'Inlay shape', 'select', 'Staggered Offset Dots; Offset Dots (bass side); Centre Dots; Staggered Offset Rings; Centre Rings; Blocks; Diamonds; Hexagons; Crescent Moons; Crescent Moon + Staggered Dots; Yin Yang; Neo Circle (12th); Acrylic Fret Lines; Acrylic Fret Lines + Dots; None (side dots only)'),
     G('inlayMat', 'Inlay material', 'swatch', INLAY_MATS, { when: s => s.inlay !== 'none-side-dots-only' }),
     G('side', 'Side dots', 'chips', 'Luminlay Green; Luminlay Blue; Luminlay Orange; White; Black; White Side Bars'),
@@ -187,7 +187,7 @@ export const SECTIONS = [
     G('aged', 'Pickup ageing', 'chips', 'New; Aged', { when: s => ['puMetal', 'bobOut', 'bobIn', 'puSingle'].some(id => visible(GROUPS.find(g => g.id === id), s) && opt(s, id)?.age), hint: 'Worn plating and yellowed plastic.' }),
     G('mount', 'Mounting', 'chips', 'Direct Mount; Black Rings #17171a; Cream Rings #e9d9ae'),
     G('controls', 'Number of knobs', 'chips', [['1', '1 knob', 1], ['2', '2 knobs', 2], ['2s', '2 knobs, one stacked', 2], ['3', '3 knobs', 3], ['4', '4 knobs', 4]].map(([id, name, k]) => ({ id, name, k })), { def: '2' }),
-    G('knob', 'Knob style', 'chips', 'Metal; Metal, Abalone Top; Metal, White Pearl Top; Black Plastic #17171a; White Plastic #f0eee8; Cream Plastic #ead9ae; Tamarind Wood #8a5a34; Ebony #1d1817'),
+    G('knob', 'Knob style', 'chips', 'Metal; Metal, Abalone Top; Metal, White Pearl Top; Black, no line #17171a; Black Plastic #17171a; White Plastic #f0eee8; Cream Plastic #ead9ae; Tamarind Wood #8a5a34; Ebony #1d1817'),
     G('switch', 'Pickup selector', 'chips', '5-Way Blade; 3-Way Toggle; None'),
     G('tipCol', 'Selector cap', 'chips', 'Black #121214; White #f0eee8; Cream #ead9ae; Match Hardware', { when: s => s.switch !== 'none' }),
     G('mini', 'Extra switches', 'chips', [['none', 'None', 0], ['one', 'One mini switch', 1], ['two', 'Two mini switches', 2], ['kill', 'LED kill switch', 1]].map(([id, name, k]) => ({ id, name, k }))),
