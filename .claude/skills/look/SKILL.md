@@ -31,6 +31,8 @@ Then open the printed file with the Read tool. A list can also come from a file:
 
 Good cameras: whole guitar 1950 mm from [0,275,0], body 900 from [5,60,0], head 330 from [5,672,0], bridge 420 from [40,-45,0], neck joint az 180 to 205, 520 from [0,200,-20].
 
+These are stills. The page itself draws a quicker version, with faults of its own: `node .claude/skills/look/preview.mjs '#shape=salen'` saves a sharp picture of the page with that build as `out/page.png` (`'#'` for the opening build).
+
 Judge the pictures, don't just take them. Go close, look at front, back and edges, and put a photo of the real part beside them. After a change to a shape or position check both bodies, 6 and 9 strings, fixed and multiscale, and left-handed.
 
 ## Tests

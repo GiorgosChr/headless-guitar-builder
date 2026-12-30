@@ -174,6 +174,16 @@ export function batch() {
   const sets = new Map(), add = (mat, geo, m = null) => { if (!sets.has(mat)) sets.set(mat, []); sets.get(mat).push([geo, m]); };
   return { add, screw(mat, m, ...a) { const s = screwGeo(...a); add(mat, s.head, m); add(cavity(), s.recess, m); }, into(group) { for (const [mat, l] of sets) group.add(mesh(join(l), mat)); return group; } };
 }
+// Points that belong only to triangles without an area have no normal. Shading would turn them into invalid pixels, which spread into black dots, so they get the normal of their neighbours
+export function mend(g) {
+  const { position: p, normal: n } = g.attributes, ix = g.index, at = i => ix ? ix.getX(i) : i, lost = new Map(), a = V(), b = V(), c = V();
+  for (let i = 0; i < n.count; i++) if (!(n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > .2)) lost.set(i, V());
+  if (lost.size) for (let t = 0; t < (ix || p).count; t += 3) {
+    const k = [at(t), at(t + 1), at(t + 2)]; if (!k.some(i => lost.has(i))) continue; a.fromBufferAttribute(p, k[0]); b.fromBufferAttribute(p, k[1]).sub(a).cross(c.fromBufferAttribute(p, k[2]).sub(a));
+    for (const i of k) if (lost.has(i)) { lost.get(i).addScaledVector(b, 1e3); for (const j of k) if (!lost.has(j)) lost.get(i).addScaledVector(c.fromBufferAttribute(n, j), 1e-3); }
+  }
+  for (const [i, v] of lost) { if (!(v.lengthSq() > 0)) v.z = 1; n.setXYZ(i, ...v.normalize()); }
+}
 export const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
 // New uv from position and normal: f(x, y, z, nx, ny) => [u, v]
 export const remap = (g, f) => { const { position: p, normal: n, uv } = g.attributes; for (let i = 0; i < p.count; i++) uv.setXY(i, ...f(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i))); return g; };
