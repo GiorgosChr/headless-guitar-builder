@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (name, context, next) => name === 'three' ? { url: new URL('vendor/three/three.module.js', import.meta.url).href, shortCircuit: true } : name.startsWith('three/addons/') ? { url: new URL('vendor/three/addons/' + name.slice(13), import.meta.url).href, shortCircuit: true } : next(name, context) });
 globalThis.matchMedia = () => ({ matches: false });
-const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js'), neck = await import('./js/neck.js');
+const D = await import('./js/data.js'), { layout } = await import('./js/layout.js'), hardware = await import('./js/hardware.js'), { bodySurface } = await import('./js/surface.js'), electronics = await import('./js/electronics.js'), { rounded } = await import('./js/parts.js'), neck = await import('./js/neck.js'), { LEVELS } = await import('./js/relic.js');
 
 // ---- options and links ----
 const d = D.defaults();
@@ -19,6 +19,13 @@ for (const g of D.GROUPS.filter(g => g.opts)) {
 }
 assert.deepEqual(D.decode('#body=nope&edgeW=999&customColor=red&zzz=1'), d, 'bad links fall back');
 assert.equal(D.encode(D.decode('')), '', 'the starting build is a valid link, in the order encode writes');
+assert.deepEqual(D.decode('#top=koa&body=walnut&neck=wenge&board=ziricote&overlay=neck&wire=gold'), d, 'links with removed woods and fret colours still open');
+
+assert(rounded([[0, 0], [9, 0], [9, 0], [9, 9], [0, 9], [0, 0]]).every(q => Number.isFinite(q.x + q.y + q.nx + q.ny)), 'outlines with a point given twice');
+
+// ---- relic and cracked finish ----
+assert.deepEqual(D.GROUPS.find(g => g.id === 'relic').opts.map(o => o.id), LEVELS, 'levels of data.js and relic.js');
+for (const [o, ...want] of [[{ finish: 'solid', crack: 'all' }, true, true], [{ finish: 'solid', crack: 'front' }, true, false], [{ finish: 'metal', crack: 'back' }, false, true], [{ finish: 'trans', crack: 'all' }, false, false], [{ finish: 'custom', customKind: 'translucent', crack: 'all' }, false, false]]) assert.deepEqual([false, true].map(rear => D.cracked(D.normalise(o), rear)), want, 'only opaque colours crack: ' + JSON.stringify(o));
 
 // ---- neck profiles: the crest of the last three runs from the bass side at the nut to the treble side at the body, each in its own shape ----
 const cut = (id, k) => neck.profile(id, 25, 16, k).p, crest = (id, k) => cut(id, k).reduce((a, b) => b[1] > a[1] + 1e-9 ? b : a)[0], depth = (id, x) => { const p = cut(id, 0), i = p.findIndex(q => q[0] >= x), [a, b] = [p[i - 1], p[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };

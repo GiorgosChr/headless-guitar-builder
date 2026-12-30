@@ -15,21 +15,14 @@ W('Alder', '#cba27c', '#a9784f', { ring: [5, .2, 2, .8], line: [.5, .3], fleck: 
 W('Basswood', '#dcc8a5', '#c0a47b', { ring: [5, .14, 2, .8], line: [.4, .5], fleck: .08, fibre: .035 });
 W('Poplar', '#e6d6b6', '#c4ae84', { ring: [4.6, .2, 2, .8], line: [.4, .4], c: '#c0bc94', p: '#b09c92', streak: [.5, 15], fleck: .06, fibre: .035 });
 W('Swamp Ash', '#e2c8a2', '#b58c5e', { ring: [5.4, .7, -2.4, .9], jitter: .2, pore: [.85, 6, .3, 1, .65], p: '#8f6a43' });
-W('Roasted Alder', '#9b6d49', '#704629', { ring: [5, .2, 2, .8], line: [.5, .3], fleck: .2, fibre: .05 });
-W('Roasted Swamp Ash', '#ae8157', '#75502f', { ring: [5.4, .7, -2.4, .9], jitter: .2, pore: [.85, 6, .3, 1, .65], p: '#4a2c17' });
+W('Ash', '#e3d3b6', '#ad8b60', { ring: [3.5, .62, -2.2, .9], cut: 'side', jitter: .16, pore: [.8, 5, .26, 1, .6], p: '#97774f' });
 W('Mahogany', '#a5714f', '#85533a', { cut: 'side', ring: [7, .35, 2, .8], pore: [.55, 3.5, .22, 0, .65], p: '#57301f', ribbon: .35 });
-W('African Mahogany (Khaya)', '#b07c58', '#93583a', { ring: [9, .25, 2, .8], pore: [.45, 5, .2, 0], p: '#64351f', ribbon: .8, fibre: .08, cut: 'quarter' });
 W('Walnut', '#7d6552', '#4a382d', { ring: [3.6, .55, 2.6, .9], line: [.6, .35], jitter: .13, pore: [.75, 4, .24, .3, .7], p: '#30221b', c: '#4b3a30', streak: [.6, 11], fibre: .1 });
-W('Claro Walnut', '#87664c', '#463024', { ring: [4, .5, 2.4, .9], line: [.6, .35], pore: [.6, 4, .22, .2], p: '#33211a', c: '#3a2a23', streak: [.6, 9], fibre: .1, ...FLAME(.55) });
-W('Black Limba', '#ba9a6b', '#64502f', { ring: [6, .35, 3, 1], line: [.9, .8], pore: [.45, 6, .2, 0], p: '#6b4c2c', c: '#4c4033', streak: [.7, 13], fibre: .09 });
-W('White Limba', '#d0b184', '#b5925f', { ring: [6, .3, 2, .8], pore: [.45, 6, .2, 0], p: '#8a673e', fibre: .08 });
-W('Koa', '#a9774c', '#76482a', { cut: 'side', ring: [5, .5, 2, .8], pore: [.45, 4, .2, 0], p: '#4f2c16', c: '#5f3a22', streak: [.55, 11], ribbon: .4, fibre: .09 });
 W('Flamed Koa', '#ae7b4e', '#76482a', { ring: [5, .45, 2, .8], pore: [.4, 4, .2, 0], p: '#4f2c16', c: '#5f3a22', streak: [.45, 8], fibre: .08, ...FLAME(1.2) });
 W('Maple', '#e5ccab', '#c9a67c', { ...MAPLE });
 W('Flamed Maple', '#e4c9a6', '#c8a476', { ...MAPLE, ...FLAME(1.3) });
 W('Quilted Maple', '#e6cda9', '#c89f70', { ...MAPLE, jitter: .02, line: [.35, .2], c: '#b87a3c', fig: ['quilt', 1, 1.2] });
 W('Birdseye Maple', '#e3c7a2', '#b98c5c', { ...MAPLE, cut: [-14, 92, .02, 5], fig: ['birdseye', 1, 1], ...FLAME(.15) });
-W('Burled Maple', '#d9b48c', '#a06f48', { ...BURL(1, 1.1), p: '#4a2a18' });
 W('Spalted Maple', '#e2caa4', '#c4a47a', { ...MAPLE, c: '#a98a68', p: '#1d1713', fig: ['spalt', 1, 1.5] });
 W('Spalted Tamarind', '#e4d2b4', '#c9b08a', { ...MAPLE, c: '#8f7a62', p: '#15100d', fig: ['spalt', 1, 1.5] });
 W('Flamed Spalted Maple', '#e2c9a2', '#c4a47a', { ...MAPLE, c: '#a98a68', p: '#1d1713', fig: ['spalt', 1, 1.5], ...FLAME(.8) });
@@ -38,59 +31,27 @@ W('Roasted Maple', '#a16b3d', '#724423', { ...ROASTED });
 W('Roasted Flamed Maple', '#a96f3e', '#784624', { ...ROASTED, ...FLAME(1.2) });
 W('Roasted Birdseye Maple', '#a96f3e', '#6b3d1f', { ...ROASTED, cut: [-14, 92, .02, 5], fig: ['birdseye', 1, 1], ...FLAME(.15) });
 W('Poplar Burl', '#cda870', '#7a5227', { ...BURL(1, 1), p: '#33200f' });
-W('Buckeye Burl', '#d8bd92', '#8a6a4a', { ...BURL(1, 1), c: '#656a70', p: '#2c221c', fig: ['buckeye', 1, 1] });
-W('Flamed Redwood', '#a4684a', '#74402b', { ring: [2.6, .5, 3, .5], cut: 'quarter', fibre: .05, ...FLAME(1) });
-W('Redwood Burl', '#9c5e42', '#4f2519', { ...BURL(1, 1.1), p: '#2c130c' });
-W('Amboyna Burl', '#b87349', '#6b311b', { ...BURL(1.1, .8), p: '#3a180c' });
-W('Black Ash Burl', '#c8a67c', '#6f4f31', { ...BURL(1.1, 1.3), p: '#3a2817' });
-W('Birch', '#e2caa8', '#c7a67c', { ...MAPLE, ...FLAME(.3) });
-W('Engelmann Spruce', '#e8d5b0', '#cba874', { ring: [1.5, .5, 4, .5], cut: 'quarter', jitter: .05, fibre: .04 });
-W('Red Cedar', '#a26e4b', '#6f3f2a', { ring: [1.3, .55, 4, .5], cut: 'quarter', jitter: .05, fibre: .05 });
 W('Purpleheart', '#76465f', '#572c46', { cut: 'side', ring: [4.2, .36, 2, .8], pore: [.4, 3.5, .18, 0], p: '#3b1a33', ribbon: .25, fibre: .08 });
 W('Zebrawood', '#caa97a', '#54382a', { ring: [5.2, .2, 3, 1], line: [1, 1.7], cut: [-300, 60, .05, 3], jitter: .1, pore: [.4, 5, .2, 0], p: '#5b3c22', fibre: .09 });
 W('Royal Ebony', '#6a5040', '#1f1916', { ring: [7, .8, 1, .8], cut: 'rift', pore: [.2, 3, .12, 0], p: '#120d0b', c: '#1c1715', streak: [.95, 9], fibre: .08 });
 W('Ebony', '#2b2624', '#171311', { ring: [5, .35, 2, .8], cut: 'rift', pore: [.25, 3, .12, 0], p: '#0c0a09', c: '#45372e', streak: [.35, 8], fibre: .08 });
 W('Ebony (Less Colour Variation)', '#241f1e', '#171413', { ring: [5, .25, 2, .8], cut: 'rift', pore: [.25, 3, .12, 0], p: '#0b0909', fibre: .06 });
 W('Palemoon Ebony', '#cdae7d', '#b3915f', { ring: [8, .2, 2, .8], pore: [.2, 3, .12, 0], p: '#5a4632', c: '#1d1816', streak: [.95, 8], fibre: .06 });
-W('Macassar Ebony', '#77543d', '#3d2a20', { ring: [6, .6, 2, .9], cut: 'quarter', pore: [.2, 3, .12, 0], p: '#140e0c', c: '#1d1613', streak: [.95, 9] });
 W('Rosewood', '#63463a', '#38251f', { ring: [6, .55, 1.5, .8], cut: 'rift', pore: [.6, 3.5, .2, 0, .75], p: '#20130e', c: '#2e1e20', streak: [.7, 6], web: [.35, 3.2], fibre: .1 });
-W('Brazilian Rosewood', '#6f4736', '#3d2118', { ring: [4.5, .5, 3, .9], cut: 'rift', pore: [.45, 3.5, .2, 0], p: '#1c0f0a', c: '#22130d', streak: [.35, 9], web: [.85, 2.8], fibre: .09 });
-W('Cocobolo', '#925233', '#55271a', { ring: [6, .5, 3, .9], pore: [.35, 3.5, .18, 0], p: '#241009', c: '#2a120b', streak: [.45, 12], cut: [20, 85, .05, 3], web: [.95, 2.8], fibre: .09 });
-W('Bocote', '#a5804c', '#3a2719', { ring: [4.2, .2, 3, .8], line: [.95, 1.3], cut: [48, 90, .05, 4], jitter: .05, pore: [.35, 3.5, .18, 0], p: '#2a1b12', c: '#271a12', web: [.7, 6], fibre: .08 });
-W('Ziricote', '#74655a', '#453a31', { ring: [6, .5, 3, .9], cut: [10, 80, .04, 4], pore: [.35, 3.5, .18, 0], p: '#16100d', c: '#15100d', streak: [.35, 16], web: [1, 3], fibre: .08 });
-W('Snakewood', '#8f4d30', '#6a3320', { fig: ['snake', 1, 1], ring: [6, .4, 2, .8], p: '#28120c', fibre: .06 });
-W('Bubinga', '#98604a', '#6b382c', { cut: 'side', ring: [4.6, .42, 3, .9], pore: [.4, 3.5, .18, 0], p: '#4a1f18', ribbon: .4 });
-W('Padouk', '#a04c32', '#702c1b', { cut: 'side', ring: [5, .4, 2, .8], pore: [.55, 6, .26, 0], p: '#4c170b', c: '#6d2a1b', streak: [.4, 12], fibre: .09 });
-W('Pau Ferro', '#87603f', '#52361f', { ring: [4.5, .42, 2, .8], cut: 'rift', pore: [.35, 3, .15, 0], p: '#372316', c: '#432b1d', streak: [.5, 7], web: [.35, 3.6], fibre: .08 });
-W('Wenge', '#544030', '#211713', { ring: [1.7, .95, 1, .3], cut: 'rift', jitter: .1, pore: [.4, 6, .2, 0], p: '#8f7355' });
-W('Lacewood', '#c09a80', '#a06c4e', { fig: ['lace', 1, .95, .03], fibre: .06 });
-W('Bloodwood', '#8e3d34', '#661f1c', { ring: [4.5, .32, 2, .8], cut: 'rift', pore: [.25, 3, .15, 0], p: '#4a1210', ribbon: .35, fibre: .06 });
-W('Goncalo Alves', '#a56c41', '#6f4027', { ring: [5, .35, 2, .8], cut: 'rift', pore: [.25, 3, .15, 0], p: '#4e2b16', c: '#40241a', streak: [.8, 7] });
-W('Canary', '#cda05c', '#ae7a3c', { ring: [5, .35, 2, .8], cut: 'rift', pore: [.25, 3, .15, 0], p: '#8a5626', c: '#9a5233', streak: [.6, 7], fibre: .06 });
-W('Katalox', '#4d332d', '#241614', { ring: [4.5, .5, 2, .8], cut: 'rift', pore: [.25, 3, .15, 0], p: '#1a100f', c: '#3a2430', streak: [.4, 9] });
-W('African Blackwood', '#2e2522', '#171110', { ring: [4.5, .4, 2, .8], cut: 'rift', pore: [.25, 3, .12, 0], p: '#0e0a09', c: '#1a1413', streak: [.5, 7], fibre: .06 });
-W('Olivewood', '#c09c6a', '#785735', { ring: [5, .5, 3, .9], cut: [-14, 60, .04, 6], c: '#57402c', streak: [.6, 8], web: [.6, 3.2], fibre: .06 });
-W('Leopardwood', '#b98263', '#6b3621', { fig: ['lace', 1, 1.15, .16], fibre: .07 });
-W('Bog Oak', '#54483d', '#2a231e', { cut: 'side', ring: [3.3, .7, -1.7, .6], pore: [.7, 5, .26, 1], p: '#17120f', fibre: .08 });
-W('Tulipwood', '#cd9a77', '#9c4a40', { ring: [5, .95, 1.5, .7], cut: 'rift', pore: [.2, 3, .15, 0], p: '#7d3230', fibre: .06 });
-W('Richlite Diamond Black', '#1c1c1e', '#161617', { cut: 'quarter', ring: [3, .1, 2, .5], fibre: .015, tone: .02 });
-W('Richlite Maple Valley', '#d9b077', '#c79b62', { cut: 'quarter', ring: [3, .15, 2, .5], fibre: .02, tone: .02 });
 
 // Photographed woods: the photos are listed in wood-photos.js
 W('Maple / Pinstriped Walnut Stripe', '#e3cfae', '#c9ae82');
 
-export const BODY_WOODS = woodOpts(['Alder', 'Basswood', 'Poplar', 'Swamp Ash', 'Mahogany', 'African Mahogany (Khaya)', 'Walnut', 'Black Limba', 'White Limba', 'Koa', 'Flamed Koa', 'Roasted Alder', 'Roasted Swamp Ash', 'Maple', 'Purpleheart', 'Padouk', 'Zebrawood', 'Bubinga', 'Lacewood', 'Rosewood', 'Pau Ferro', 'Wenge', 'Bog Oak']);
-export const TOP_WOODS = woodOpts(['Flamed Maple', 'Quilted Maple', 'Burled Maple', 'Birdseye Maple', 'Spalted Maple', 'Flamed Spalted Maple', 'Maple', 'Poplar', 'Poplar Burl', 'Buckeye Burl', 'Redwood Burl', 'Amboyna Burl', 'Black Ash Burl', 'Flamed Redwood', 'Flamed Koa', 'Koa', 'Claro Walnut', 'Walnut', 'Royal Ebony', 'Macassar Ebony', 'Palemoon Ebony', 'Zebrawood', 'Ziricote', 'Cocobolo', 'Bocote', 'Purpleheart', 'Lacewood', 'Swamp Ash', 'Alder', 'Birch', 'Black Limba', 'Mahogany', 'Engelmann Spruce', 'Red Cedar', 'Olivewood']);
-export const BOARD_WOODS = woodOpts(['Ebony', 'Ebony (Less Colour Variation)', 'Royal Ebony', 'Macassar Ebony', 'Palemoon Ebony', 'Rosewood', 'Maple', 'Birdseye Maple', 'Flamed Maple', 'Roasted Maple', 'Roasted Birdseye Maple', 'Roasted Flamed Maple', 'Richlite Diamond Black', 'Richlite Maple Valley', 'Ziricote', 'Zebrawood', 'Brazilian Rosewood', 'Cocobolo', 'Bocote', 'Snakewood', 'African Blackwood', 'Katalox', 'Pau Ferro', 'Wenge', 'Padouk', 'Bloodwood', 'Purpleheart', 'Bubinga', 'Goncalo Alves', 'Canary', 'Olivewood', 'Leopardwood', 'Tulipwood', 'Bog Oak', 'Flamed Koa']);
-export const OVERLAY_WOODS = woodOpts(['Flamed Maple', 'Quilted Maple', 'Burled Maple', 'Birdseye Maple', 'Spalted Maple', 'Maple', 'Poplar Burl', 'Buckeye Burl', 'Flamed Koa', 'Koa', 'Claro Walnut', 'Walnut', 'Ebony', 'Ebony (Less Colour Variation)', 'Royal Ebony', 'Rosewood', 'Ziricote', 'Zebrawood', 'Swamp Ash', 'Black Limba', 'Mahogany', 'Flamed Redwood', 'Red Cedar', 'Engelmann Spruce', 'Bloodwood']);
+export const BODY_WOODS = woodOpts(['Alder', 'Basswood', 'Swamp Ash', 'Ash', 'Mahogany', 'Poplar']);
+export const TOP_WOODS = woodOpts(['Flamed Maple', 'Quilted Maple', 'Spalted Maple', 'Flamed Spalted Maple', 'Maple', 'Poplar Burl']);
+export const BOARD_WOODS = woodOpts(['Ebony', 'Ebony (Less Colour Variation)', 'Royal Ebony', 'Palemoon Ebony', 'Rosewood', 'Maple', 'Birdseye Maple', 'Flamed Maple', 'Roasted Maple', 'Roasted Birdseye Maple', 'Roasted Flamed Maple']);
 
 // Neck: main wood, stripe woods from the centre out as [halfStart, halfEnd] fractions of the half width
 const N = (name, main, ...stripes) => ({ id: slug(name), name, wood: slug(main), stripes: stripes.map(([w, a, b]) => [slug(w), a, b]) });
-const three = (a, b) => N(`3-Piece ${a} / ${b} Stripe`, a, [b, 0, .16]), five = (a, b) => N(`5-Piece ${a} / 2 ${b} Stripes`, a, [b, .24, .42]);
-export const NECKS = [N('3-Piece Maple / Pinstriped Walnut Stripe', 'Maple / Pinstriped Walnut Stripe'), ...['Maple', 'Flamed Maple', 'Birdseye Maple', 'Roasted Maple', 'Roasted Flamed Maple', 'Roasted Birdseye Maple', 'Mahogany', 'Walnut', 'Black Limba', 'Wenge', 'Koa', 'Padouk', 'Bubinga', 'Rosewood'].map(n => N(n, n)),
-  three('Maple', 'Walnut'), three('Maple', 'Purpleheart'), three('Flamed Maple', 'Flamed Koa'), three('Walnut', 'Purpleheart'), three('Walnut', 'Maple'), three('Walnut', 'Bloodwood'), three('Walnut', 'Roasted Maple'),
-  five('Maple', 'Walnut'), five('Maple', 'Purpleheart'), five('Maple', 'Black Limba'), five('Maple', 'White Limba'), five('Maple', 'Mahogany'), five('Walnut', 'Maple'), five('Walnut', 'Purpleheart'), five('Walnut', 'Mahogany'), five('Walnut', 'Black Limba'), five('Mahogany', 'Maple'), five('Mahogany', 'Walnut'), five('Black Limba', 'Maple'), five('Black Limba', 'Purpleheart'), five('Wenge', 'Bubinga'), five('Roasted Maple', 'Wenge'),
-  N('7-Piece Maple / Walnut / Mahogany', 'Maple', ['Walnut', .14, .26], ['Mahogany', .48, .62]), N('7-Piece Walnut / Purpleheart / Maple', 'Walnut', ['Purpleheart', .14, .26], ['Maple', .48, .62]), N('3-Piece All-Maple', 'Maple', ['Birch', 0, .2])];
+const five = (a, b) => N(`5-Piece ${a} / 2 ${b} Stripes`, a, [b, .24, .42]);
+export const NECKS = [N('3-Piece Maple / Pinstriped Walnut Stripe', 'Maple / Pinstriped Walnut Stripe'), ...['Maple', 'Walnut', 'Mahogany', 'Roasted Maple'].map(n => N(n, n)),
+  five('Maple', 'Walnut'), five('Maple', 'Mahogany'), five('Walnut', 'Maple'), five('Walnut', 'Mahogany'), five('Mahogany', 'Maple'), five('Mahogany', 'Walnut'),
+  N('7-Piece Maple / Walnut / Mahogany', 'Maple', ['Walnut', .14, .26], ['Mahogany', .48, .62])];
 
 // ---- finishes ----
 export const TRANS = L(`Translucent Aqua #0a9cb2; Translucent Carstairs Blue #2566a8; Translucent Crimson Red #960812; Translucent Emerald Green #06773f; Translucent Moss Green #77701a; Translucent Orange #e65a08; Translucent Pearl Blue #5f96c4; Translucent Sapphire Blue #0845a0; Translucent Teal #05686f; Translucent Vintage Yellow #e3b04a; Translucent White #d9d9d4; Translucent Pink #d83c7c; Translucent Purple #4a1f86; Black Cherry #4a0a18; Black Stain #232326; Deep Antique Brown #5e3416; Umber Stain #735031; Tiger's Eye Stain #a05a12; Deep Wine #560c2a; Lava Stain #c22e0e; Malibu Stain #0f4b91; Solana Stain #e04a1c; Imperial Stain #5c2560; Aurora Blue Stain #4f7686; Daisy Yellow Stain #e8bd1e; Forest Green Stain #1c5430; Fuchsia Stain #bf1d7d; Midnight Blue Stain #13224f; Purple Drink Stain #6a2a9c; Raspberry Jam Stain #941542; Scarlet Red Stain #bb1614; Whiskey Brown Stain #8a4c1b; White Wash #dcd8cc`).concat(
@@ -141,7 +102,7 @@ export const BRIDGES = [BR('Hipshot Solo (individual bridges)', 7.8, 43), BR('Hi
 // ---- groups. ui: chips | swatch | wood | select | range | color ----
 const is = (k, ...v) => s => v.includes(s[k]);
 const hasTop = s => s.topType !== 'none';
-const paints = s => s.finish !== 'natural';
+const paints = s => s.finish !== 'natural', filled = s => /^(solid|metal)$/.test(s.finish) || s.finish === 'custom' && s.customKind !== 'translucent';
 const scales = a => a.map(([b, t]) => ({ id: b === t ? `${b}` : `${b}-${t}`, name: b === t ? `${b}"` : `${b}"–${t}"`, b, t }));
 const G = (id, label, ui, opts, x = {}) => ({ id, label, ui, opts: typeof opts === 'string' ? L(opts) : opts, ...x });
 export const SECTIONS = [
@@ -161,7 +122,7 @@ export const SECTIONS = [
     G('top', 'Veneer / top wood', 'wood', TOP_WOODS, { def: 'poplar-burl', when: hasTop }),
     G('grade', 'Figure grade', 'chips', 'Standard; 5A; 7A', { when: hasTop, def: '5a' }),
     G('match', 'Top layout', 'chips', 'Bookmatched; Single piece; Chevron', { when: hasTop }),
-    G('ash', 'Ash treatment', 'chips', 'None; Antique Ash; Blacked Out Ash; Summer Ash', { when: s => /ash$/.test(s.body) || hasTop(s) && s.top === 'swamp-ash' }),
+    G('ash', 'Ash treatment', 'chips', 'None; Antique Ash; Blacked Out Ash; Summer Ash', { when: s => /ash$/.test(s.body) }),
     G('edges', 'Body edges', 'chips', 'Standard; Beveled; Rounded; Sculpted'),
     G('binding', 'Body binding', 'chips', [...L('None; Natural Top Wood'), ...L('Natural Top Wood on Bevel', { when: s => s.edges !== 'standard' }), ...L('Deep Natural Top Wood; Multi-Layer; Black; White; Cream; Abalone; Flamed Koa')]),
     G('fhole', 'F-hole', 'chips', 'None; F-hole', { when: is('shape', 'salen') }),
@@ -176,6 +137,8 @@ export const SECTIONS = [
     G('special', 'Special finish', 'swatch', SPECIALS, { when: is('finish', 'special') }),
     G('customColor', 'Custom colour', 'color', null, { when: is('finish', 'custom'), def: '#7a1fd0' }),
     G('customKind', 'Custom colour type', 'chips', 'Translucent; Solid; Metallic', { when: is('finish', 'custom') }),
+    G('crack', 'Cracked finish', 'chips', [['none', 'None'], ['all', 'Front, back & sides'], ['front', 'Front only'], ['back', 'Back & sides only']].map(([id, name]) => ({ id, name })), { when: filled, hint: 'Crackle paint: the colour above splits into islands and shows a second colour in the gaps.' }),
+    G('under', 'Colour under the cracks', 'swatch', [...SOLIDS, ...METALS.map(o => ({ ...o, type: 'metal' }))], { when: s => filled(s) && s.crack !== 'none', def: 'silver' }),
     G('cali', 'California burst', 'chips', 'None; California; Reverse California; Summer California; Summer Reverse California', { when: paints, hint: 'California: colour at the edge, clear centre. Reverse: colour in the centre, natural edge. Summer: amber instead of clear.', def: 'california' }),
     G('caliW', 'California burst width', 'range', null, { when: s => paints(s) && s.cali !== 'none', def: 62, min: 25, max: 100 }),
     G('edge', 'Black / edge burst', 'chips', 'None; Black Burst; Translucent Black Burst; Reverse Translucent Black Burst; White Burst; Honey Burst', { hint: 'Sits on top of the colour and any California burst.', def: 'black-burst' }),
@@ -186,6 +149,7 @@ export const SECTIONS = [
     G('flakeStyle', 'Infusion level', 'chips', 'Standard; Artistry', { when: s => s.flake !== 'none' }),
     G('coat', 'Top coat', 'chips', 'Clear Gloss; Satin Matte; Ultra-Thin Raw Tone Satin; Tung Oil; Gloss Top / Raw Tone Body; Gloss Top / Tung Oil Body'),
     G('rear', 'Back & sides', 'chips', 'Match Top (with bursts); Match Top Colour (no bursts); Natural Clear; Black Back & Sides; Black Sides w/ Black Burst Back; White Back & Sides'),
+    G('relic', 'Relic', 'chips', [['none', 'None'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']].map(([id, name], i) => ({ id, name, also: { aged: i > 1 ? 'aged' : 'new' } })), { hint: 'Worn finish, neck and hardware. A gloss top coat is cracked as well.' }),
   ]],
   ['Neck', [
     G('neck', 'Neck wood', 'wood', NECKS, { def: '3-piece-maple-pinstriped-walnut-stripe' }),
@@ -193,7 +157,7 @@ export const SECTIONS = [
     G('neckFin', 'Back of neck finish', 'chips', 'Raw / Satin; Tung Oil; Clear Satin; Clear Gloss; Painted Gloss (body colour); Painted Satin (body colour)'),
     G('tip', 'Head shape', 'chips', 'Strandberg style; Mini Kyber style; Flush'),
     // the face of the head; `also` makes a choice visible at once: the top comes with the finish of the body, other woods without paint
-    G('overlay', 'Head face', 'wood', [{ id: 'board', name: 'Continues the fretboard', from: 'board' }, { id: 'top', name: 'Matches the body top', from: 'top', also: { headFin: 'painted-body-colour' } }, { id: 'neck', name: 'Neck wood', from: 'neck' }, ...OVERLAY_WOODS].map(o => ({ also: { headFin: 'natural' }, ...o })), { when: s => s.hpiece !== 'hipshot-lowpro' }),
+    G('overlay', 'Head face', 'wood', [{ id: 'board', name: 'Continues the fretboard', from: 'board' }, { id: 'top', name: 'Matches the body top', from: 'top', also: { headFin: 'painted-body-colour' } }, ...TOP_WOODS].map(o => ({ also: { headFin: 'natural' }, ...o })), { when: s => s.hpiece !== 'hipshot-lowpro' }),
     G('headFin', 'Head finish', 'chips', [{ id: 'natural', name: 'Natural' }, { id: 'painted-body-colour', name: 'Body finish' }, { id: 'black', name: 'Black' }], { when: s => s.hpiece !== 'hipshot-lowpro' }),
     G('truss', 'Truss rod access', 'chips', [{ id: 'head', name: 'In the end of the head (Strandberg style)' }, { id: 'wheel', name: 'Spoke wheel above the neck pickup' }]),
   ]],
@@ -201,7 +165,6 @@ export const SECTIONS = [
     G('board', 'Fretboard wood', 'wood', BOARD_WOODS, { def: 'palemoon-ebony' }),
     G('treat', 'Fretboard treatment', 'swatch', [...TINTS, ...L('Black Denim #2c3036; Painted White #f2f0ea')]),
     G('frets', 'Fret count', 'chips', ['22', '24'].map(n => ({ id: n, name: n })), { def: '24' }),
-    G('wire', 'Fret colour', 'chips', 'Stainless Steel #c9ccd1; Gold #d1a344'),
     G('inlay', 'Inlay shape', 'select', 'Staggered Offset Dots; Offset Dots (bass side); Centre Dots; Staggered Offset Rings; Centre Rings; Blocks; Diamonds; Hexagons; Crescent Moons; Crescent Moon + Staggered Dots; Yin Yang; Neo Circle (12th); Acrylic Fret Lines; Acrylic Fret Lines + Dots; None (side dots only)'),
     G('inlayMat', 'Inlay material', 'swatch', INLAY_MATS, { when: s => s.inlay !== 'none-side-dots-only' }),
     G('side', 'Side dots', 'chips', 'Luminlay Green; Luminlay Blue; Luminlay Orange; White; Black; White Side Bars'),
@@ -255,6 +218,8 @@ export function normalise(input) {
   }
   return s;
 }
+// Crackle paint on the front, or on the back and sides
+export const cracked = (s, rear) => filled(s) && (s.crack === 'all' || s.crack === (rear ? 'back' : 'front'));
 export const opt = (s, id) => GROUPS.find(g => g.id === id).opts.find(o => o.id === s[id]);
 // The build the site opens with, as a link. Links hold only what differs from each option's `def`: change this line, not a `def`, or links people have saved turn into other guitars
 const START = 'scaleType=fixed&fixed=26.5&body=poplar&pieces=1-piece&trans=translucent-purple&caliW=65&neckFin=tung-oil&overlay=top&headFin=painted-body-colour&inlay=staggered-offset-rings&pu=passive-humbuckers&controls=1&cover=match-body';

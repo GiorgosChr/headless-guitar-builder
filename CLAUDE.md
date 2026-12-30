@@ -9,8 +9,8 @@ GitHub Pages serves the root of `main`, so **a push to `main` publishes the site
 | Command | What it does |
 | --- | --- |
 | `node test.mjs` | Links, scale lengths, and overlapping parts in about 500 builds. 6 seconds, needs Node 22.15 or newer. Run it after every change. |
-| `node .claude/skills/look/shot.mjs '[{"view":"front"},{"s":"+top=koa","view":"body"}]'` | Pictures of any build from any side on one sheet. Look at them after every visible change. |
-| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,522 builds, 40 seconds). |
+| `node .claude/skills/look/shot.mjs '[{"view":"front"},{"s":"+top=flamed-maple","view":"body"}]'` | Pictures of any build from any side on one sheet. Look at them after every visible change. |
+| `node .claude/skills/look/sweep.mjs top finish` | Builds every option of these groups. Without names all of them, on both bodies (1,400 builds, a minute). |
 | `node .claude/skills/look/page-test.mjs` | Uses the page like a visitor: links, dragging, touch, export. |
 | `python3 -m http.server` | Opens the site locally. Modules don't load from `file://`. |
 
@@ -29,14 +29,15 @@ Settled while the first version was built. Keep to it unless the owner says othe
 
 **The guitar**
 - The body blank is 1 or 2 pieces.
+- Woods are only these. Body: alder, basswood, swamp ash, ash, mahogany, poplar. Tops: flamed, quilted, spalted, flamed spalted and plain maple, poplar burl. Necks: maple with the pinstriped walnut stripe, maple, walnut, mahogany, roasted maple, and the 5 and 7-piece mixes of maple, walnut and mahogany. Fretboards: ebony (also with less colour variation), royal and pale moon ebony, rosewood, and maple, birdseye and flamed maple, each also roasted.
 - Five neck profiles: rounded C, rounded D, EndurNeck style, asymmetric C and asymmetric V. The last three follow the same slope, from the bass side at the nut to the treble side at the body, but they are different shapes: a thumb flat with two edges, a round belly and a ridge.
-- 22 or 24 frets. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
+- 22 or 24 frets, always steel: no choice of colour. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
 - On a fixed scale the wood ends in a straight edge behind the bridge, like the Boden Essential; on a multiscale the edge is slanted. The tuner knobs hang behind the wood, never over it.
 - Strandberg's sculpted heel, with visible bolts on bolt-on necks.
 - The jack is on the back like the Kiesel Kyber's, not Strandberg's own, and points diagonally **up** when the guitar is played. The only other choice is the side.
 - The rear control cover has Strandberg's standard shape: black, wood, or cut from the body with matching grain.
 - Strap pins sit in fixed places. The f-hole is only for the Sälen.
-- The Strandberg head is a slab of fretboard wood lying on the neck wood and ending in a wave. Its face can also match the body top, be the neck wood or another veneer. The other heads are Mini Kyber style and flush.
+- The Strandberg head is a slab of fretboard wood lying on the neck wood and ending in a wave. Its face can also match the body top or be any of the top woods. The other heads are Mini Kyber style and flush.
 - The truss rod is reached through the end of the head like Strandberg's, or at a spoke wheel above the neck pickup.
 
 **Hardware, pickups and finish**
@@ -44,6 +45,8 @@ Settled while the first version was built. Keep to it unless the owner says othe
 - Pickups are passive, active, Fishman style or single coils. Covers, coils, pole screws and rings: only what Bare Knuckle and Seymour Duncan sell.
 - A single knob sits midway between where volume and tone would be.
 - The black burst goes over the California burst, so both can be used together.
+- Relic in three levels, light, medium and heavy, wears the whole guitar: finish, neck, fretboard, metal and plastic. Gloss lacquer cracks with it. Medium and heavy also switch the pickups to aged. Strings and frets stay new.
+- Cracked finish (crackle paint) is only for opaque colours: on the front, the back and sides, or both, with a second colour under the cracks.
 
 **The page**
 - Dark for everyone, whatever the visitor's system is set to. The Light button lasts for that visit.
@@ -55,7 +58,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 
 All sizes are in mm, seen from the front of a right-handed guitar: X from bass (−) to treble (+), Y up towards the nut, Z towards the viewer. z = 0 is the top of the body, −42 its back, 10 the surface of the fretboard. Left-handed mirrors the finished model.
 
-A build is an object of option ids: `{ shape: 'boden', top: 'koa', … }`. The address holds, after `#`, only what differs from each option group's `def`. An empty one means `START`.
+A build is an object of option ids: `{ shape: 'boden', top: 'flamed-maple', … }`. The address holds, after `#`, only what differs from each option group's `def`. An empty one means `START`.
 
 On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurface(s, L)` (heights of top and back), then `build(s, L, surf)` of each part that has a changed option in its `deps`.
 
@@ -70,6 +73,7 @@ On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurf
 | `js/electronics.js` | Pickups, knobs, switches, jack, rear covers, pickguard |
 | `js/woods.js`, `js/wood-photos.js` | Wood grain drawn by a shader; the three photographed woods |
 | `js/finish.js` | Body finish in two passes: the bare wood, then everything sprayed on it |
+| `js/relic.js` | Wear: on the body (shader used by finish.js), on necks, heads and fretboards (`wornPart`), on metal and plastic (`PARTS_GLSL`) |
 | `js/bake.js`, `js/materials.js`, `js/parts.js` | Shader to texture; metals and plastics; geometry helpers |
 | `js/scene.js` | Lights, camera, mouse and touch, stills. Its first lines document the viewer |
 | `js/app.js` | The page: option panel, search, undo, automatic camera, export |
@@ -78,7 +82,7 @@ On every change `guitar.js` calls `layout(s)` (where everything sits), `bodySurf
 
 - **Never change a group's `def`, and never rename or reuse an option id.** Links people saved hold only the differences from `def`, so they would turn into other guitars. Removing an option is fine: old links fall back to one that exists. To change the build the site opens with, replace `START`.
 - An option that does nothing is usually missing from the `deps` of its part, or from `FINISH_KEYS` in finish.js.
-- Never dispose materials from `woodMaterial`, `paintMaterial`, `metal` or `plastic`: they are shared and cached.
+- Never dispose materials from `woodMaterial`, `paintMaterial`, `metal` or `plastic`: they are shared and cached. `trim` in bake.js frees the wood, paint and wear textures once they are off the guitar; a new cache of textures should go through `keep` as well, or phones run out of memory.
 - Uvs of wooden parts are positions in mm (u = x, v = Y), so the grain runs on from part to part.
 - Everything that cuts into the body reports its hole in `routes()` of hardware.js or electronics.js. test.mjs checks those for overlaps.
 - test.mjs loads layout.js, hardware.js and electronics.js in Node, so loading them must not touch the page or the graphics card.

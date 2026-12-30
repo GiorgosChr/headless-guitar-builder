@@ -17,7 +17,7 @@ const sink = () => {
     tri: (a, b, c, flip) => flip ? i.push(a, c, b) : i.push(a, b, c), quad(a, b, c, d, flip) { this.tri(a, b, c, flip); this.tri(a, c, d, flip); } };
 };
 const geometry = (S, uv = []) => {
-  if (!uv.length) for (let k = 0; k < S.p.length; k += 3) uv.push((S.p[k] - FRAME.x0) / FRAME.w, (S.p[k + 1] - FRAME.y0) / FRAME.h);
+  if (!uv.length) for (let k = 0; k < S.p.length; k += 3) { const [a, b] = S.out?.[k / 3] || [0, 0]; uv.push((S.p[k] + a - FRAME.x0) / FRAME.w, (S.p[k + 1] + b - FRAME.y0) / FRAME.h); }
   const g = new THREE.BufferGeometry().setIndex(S.i); for (const [name, a, n] of [['position', S.p, 3], ['normal', S.n, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n)); return g;
 };
 const within = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > y !== P[j][1] > y && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
@@ -133,6 +133,9 @@ function face(F, R, full, sign, cuts, near, grid) {
     if (!hi) { let u = ring(S, 0); for (const t of [.52, 1.05, Math.PI / 2]) { const d = ring(S, t); S.quad(d[0], d[1], u[1], u[0], flip); u = d; } }
     const u = ring(k, Math.PI / 2), d = ends.map(o => k.v(o.x + o.b[0] * o.r, o.y + o.b[1] * o.r, o.z1, ...o.n, 0)); k.quad(d[0], d[1], u[1], u[0], flip);
   }
+  // The edge is unrolled in the textures (see `unroll` in finish.js), or they would smear where it turns vertical: how far its uvs lie outside its position
+  const unroll = (i, d) => { if (d >= w[i]) return; const k = (3 * (w[i] + a[i]) - Math.sqrt((3 * w[i] + a[i]) * (w[i] + 3 * a[i]))) / 2, o = d - w[i] + k * Math.asin(Math.min(1, 1 - d / w[i])); return [-F.nx[i] * o, -F.ny[i] * o]; };
+  S.out = Array.from({ length: S.p.length / 3 }, (_, v) => { const i = v / (J + 1) | 0; if (i < M) return unroll(i, P[v % (J + 1)][0] * w[i] / w0); if (!open.includes(1)) return; const h = near(S.p[3 * v], S.p[3 * v + 1]); return unroll(h.i, Math.max(0, h.d)); });
   return S;
 }
 

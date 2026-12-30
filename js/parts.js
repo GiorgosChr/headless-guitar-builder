@@ -6,6 +6,7 @@ const geometry = (pos, nor, uv, idx) => { const g = new THREE.BufferGeometry(); 
 
 // Polyline [[x, y, radius?]...] with its corners turned into arcs: [{ x, y, nx, ny }], n pointing to the right of the direction of travel
 export function rounded(p, r = .2, closed = true) {
+  p = p.filter((q, i) => { const o = p[(i || p.length) - 1]; return !closed && !i || hypot(q[0] - o[0], q[1] - o[1]) > 1e-6; });      // a point given twice has no direction
   const n = p.length, out = [], dir = i => { const a = p[(i + n) % n], b = p[(i + 1 + n) % n], x = b[0] - a[0], y = b[1] - a[1], l = hypot(x, y) || 1; return [x / l, y / l, l]; };
   for (let i = 0; i < n; i++) {
     const end = !closed && (i === 0 || i === n - 1), [ax, ay, al] = dir(end && !i ? 0 : i - 1), [bx, by, bl] = end ? [ax, ay, al] : dir(i), c = ax * bx + ay * by, [x, y] = p[i];

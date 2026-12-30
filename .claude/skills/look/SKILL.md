@@ -38,7 +38,7 @@ Judge the pictures, don't just take them. Go close, look at front, back and edge
 | After changing | Run |
 | --- | --- |
 | Anything | `node test.mjs` |
-| Options, woods, finishes, parts | `node .claude/skills/look/sweep.mjs <group ids>`, without ids for all of them (40 seconds) |
+| Options, woods, finishes, parts | `node .claude/skills/look/sweep.mjs <group ids>`, without ids for all of them (a minute). `WITH='relic=heavy'` in front adds that to every build. `sweep.mjs random` tries 400 random combinations, for faults that need several options at once |
 | The page, camera, mouse or export | `node .claude/skills/look/page-test.mjs`, or only some of `start drag touch export` |
 | The opening build or the look of the page | `node .claude/skills/look/preview.mjs`, which retakes `preview.jpg` for the README |
 

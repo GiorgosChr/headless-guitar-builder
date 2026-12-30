@@ -1,15 +1,16 @@
 // Body finish as baked textures. Two passes per face: the bare wood (cached), then everything that is sprayed on it.
 import * as THREE from 'three';
-import { opt } from './data.js';
+import { opt, cracked } from './data.js';
 import { FRAME, BODY_T } from './layout.js';
-import { bake, lru, getBakeRenderer } from './bake.js';
+import { bake, keep, lru, getBakeRenderer } from './bake.js';
 import { WOOD_GLSL, woodUniforms, woodMaterial } from './woods.js';
 import * as surface from './surface.js';
+import { NOISE, WEAR, spotsOf } from './relic.js';
 
 const MODES = ['natural', 'trans', 'burst', 'fade', 'denim', 'onyx', 'solid', 'metal', 'sparkle', 'shift', 'crackle', 'swirl', 'camo', 'acrylic', 'splat', 'carbon'];
-const TEXTURED = ['metal', 'sparkle', 'shift', 'crackle', 'acrylic', 'splat', 'carbon'], FACES = ['top', 'back', 'side'];
+const FLAKY = ['metal', 'sparkle', 'shift', 'acrylic', 'carbon'], TEXTURED = ['metal', 'sparkle', 'shift', 'crackle', 'acrylic', 'splat', 'carbon'], FACES = ['top', 'back', 'side'];
 const CALI = ['none', 'california', 'reverse-california', 'summer-california', 'summer-reverse-california'], EDGE = ['none', 'black-burst', 'translucent-black-burst', 'reverse-translucent-black-burst', 'white-burst', 'honey-burst'];
-const PPM = matchMedia('(pointer: coarse)').matches ? 4.5 : 7, frame = new THREE.Vector4(FRAME.x0, FRAME.y0, FRAME.w, FRAME.h), BLACK = '#0d0d0f', WHITE = '#e6e8e8';
+const PPM = 7, frame = new THREE.Vector4(FRAME.x0, FRAME.y0, FRAME.w, FRAME.h), BLACK = '#0d0d0f', WHITE = '#e6e8e8';
 const lin = h => new THREE.Color(h), flat = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); flat.needsUpdate = true;
 
 // { mode, c, ...flags } of the chosen finish
@@ -19,7 +20,7 @@ function lookOf(s) {
   const o = opt(s, s.finish); return { ...o, mode: o.mode || s.finish };
 }
 
-// ---- body outline: rim texture (at equal steps along the edge: x, Y, how far the facets lower the top there, width of the edge treatment) and a field over FRAME: R signed distance to the edge, G the same without creases (bursts), B position along the rim ----
+// ---- body outline: rim texture (at equal steps along the edge. Row 0: x, Y, how far the facets lower the top there, width of the top edge. Row 1: depth of the top edge, width and depth of the back edge, how far the facets lift the back) and a field over FRAME: R signed distance to the edge, G the same without creases (bursts), B position along the rim ----
 const FIELD = new THREE.ShaderMaterial({
   glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { line: { value: null }, frame: { value: frame }, len: { value: 1 } }, vertexShader: 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   // G is an inverse-power mean over the whole edge: equal to the distance next to a straight edge, smooth everywhere else
@@ -28,36 +29,43 @@ const FIELD = new THREE.ShaderMaterial({
       for (int i = 0; i < n; i++) { vec2 b = texelFetch(line, ivec2(i, 0), 0).xy, e = b - a, w = p - a; float t = clamp(dot(w, e) / dot(e, e), 0., 1.), q = dot(w - e * t, w - e * t); if (q < d) { d = q; u = (float(i) - 1. + t) * st; } vec2 m = p - (a + b) * .5; float k = dot(m, m) + .01; s += st / (k * k); if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside; a = b; }
       d = sqrt(d) * (inside ? 1. : -1.); o = vec4(d, mix(d, pow(s * .63662, -1. / 3.), smoothstep(2., 7., d)), u, 1.); }` });
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), FIELD), stage = new THREE.Scene().add(quad), eye = new THREE.Camera(), shapes = lru(3);
-const shapeOf = (s, L) => shapes(L.outlineKey + s.edges, () => {
-  const { frame: F, rails: { top } } = surface.bodySurface(s, L), widthAt = t => { let j = F.s.findIndex(v => v > t); if (j < 0) j = F.m; const a = F.s[j - 1], f = (t - a) / ((F.s[j] ?? F.len) - a); return top.w[j - 1] + (top.w[j % F.m] - top.w[j - 1]) * f; };
-  const P = L.outline, at = [0]; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; at.push(at[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); });
-  const len = at.at(-1), n = Math.round(len / 1.5), a = new Float32Array(n * 4);
-  for (let i = 0, j = 0; i < n; i++) { const t = i / n * len; while (at[j + 1] < t) j++; const f = (t - at[j]) / (at[j + 1] - at[j]), p = P[j], q = P[(j + 1) % P.length]; const x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f; a.set([x, y, -top.base(x, y), widthAt(t)], i * 4); }
-  const line = new THREE.DataTexture(a, n, 1, THREE.RGBAFormat, THREE.FloatType); line.needsUpdate = true;
+const shapeOf = (s, L) => { const surf = surface.bodySurface(s, L); return shapes(surf.key, () => {
+  const { frame: F, rails: { top, back } } = surf, P = L.outline, at = [0]; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; at.push(at[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); });
+  const len = at.at(-1), n = Math.round(len / 1.5), a = new Float32Array(n * 8);
+  for (let i = 0, j = 0, k = 1; i < n; i++) {
+    const t = i / n * len; while (at[j + 1] < t) j++; while (k < F.m && F.s[k] <= t) k++;
+    const f = (t - at[j]) / (at[j + 1] - at[j]), p = P[j], q = P[(j + 1) % P.length], x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f, g = (t - F.s[k - 1]) / ((F.s[k] ?? F.len) - F.s[k - 1]), of = v => v[k - 1] + (v[k % F.m] - v[k - 1]) * g;
+    a.set([x, y, -top.base(x, y), of(top.w)], i * 4); a.set([of(top.a), of(back.w), of(back.a), back.base(x, y) + BODY_T], (n + i) * 4);
+  }
+  const line = new THREE.DataTexture(a, n, 2, THREE.RGBAFormat, THREE.FloatType); line.needsUpdate = true;
   const rt = new THREE.WebGLRenderTarget(FRAME.w * 1.5, FRAME.h * 1.5, { type: THREE.HalfFloatType, depthBuffer: false }), r = getBakeRenderer(), old = r.getRenderTarget();
   FIELD.uniforms.line.value = line; FIELD.uniforms.len.value = len; r.setRenderTarget(rt); r.render(stage, eye); r.setRenderTarget(old);
-  return { len, uniforms: { field: rt.texture, line, len, frame }, dispose() { rt.dispose(); line.dispose(); } };
-});
+  return { key: surf.key, len, uniforms: { field: rt.texture, line, len, frame, edgeN: new THREE.Vector2(...{ beveled: [0, 2], sculpted: [2.35, 2.35] }[s.edges] || [2, 2]) }, dispose() { rt.dispose(); line.dispose(); } };
+}); };
 
 const COMMON = `
 const vec3 LUM = vec3(.3, .6, .1);
-uniform sampler2D field, line; uniform vec4 frame; uniform int face; uniform float len, bindW, bindH;
-vec4 rim(float u){ int n = textureSize(line, 0).x; float x = fract(u) * float(n); int i = int(x) % n; return mix(texelFetch(line, ivec2(i, 0), 0), texelFetch(line, ivec2((i + 1) % n, 0), 0), fract(x)); }
-float under = 0.;                                                         // on the sides: mm below the edge of the top, facets included
-vec3 onSide(vec2 p, out vec2 T){ float u = p.x / len; T = normalize(rim(u + 1.5 / len).xy - rim(u - 1.5 / len).xy); vec4 r = rim(u); under = ${BODY_T}. - p.y - r.z; return vec3(r.xy, ${BODY_T}. - p.y); }
-vec3 edgeAt(vec2 q){ return texture(field, (q - frame.xy) / frame.zw).rgb; }`;
+uniform sampler2D field, line; uniform vec4 frame; uniform vec2 edgeN; uniform int face; uniform float len, bindW, bindH;
+vec4 rim(float u, int row){ int n = textureSize(line, 0).x; float x = fract(u) * float(n); int i = int(x) % n; return mix(texelFetch(line, ivec2(i, row), 0), texelFetch(line, ivec2((i + 1) % n, row), 0), fract(x)); }
+vec3 edgeAt(vec2 q){ return texture(field, (q - frame.xy) / frame.zw).rgb; }
+float along(vec2 q){ return texelFetch(field, ivec2((q - frame.xy) / frame.zw * vec2(textureSize(field, 0))), 0).b / len; }      // nearest place on the rim, 0..1
+float cutOf(float t, float n){ return n == 0. ? t : 1. - pow(max(1. - pow(t, n), 0.), 1. / n); }                               // depth of an edge at t: 0 where it starts, 1 at the rim
+vec2 asideOf(float u){ vec2 a = rim(u + 1.5 / len, 0).xy - rim(u - 1.5 / len, 0).xy; return normalize(vec2(a.y, -a.x)); }            // out of the body
+// Top and back: their edges (w: width, depth) are unrolled in the textures, as in the uvs of body.js. Turns p into the real position and d into the distance to the rim. Returns how far out on the edge it lies: 0 where that starts, 1 at the rim
+float reach(vec2 w){ return .5 * (3. * (w.x + w.y) - sqrt((3. * w.x + w.y) * (w.x + 3. * w.y))); }
+float unroll(inout vec2 p, inout float d, vec2 w, vec2 aside){
+  if (d >= w.x) return 0.; float s = d, t = sin(min((w.x - d) / reach(w), 1.5708)); d = w.x * (1. - t); p -= aside * (d - s); return t;
+}
+// Place on the side at p: rim point and mm below the top. under: mm below the edge of the top, facets included
+vec3 onSide(vec2 p, out float under){ vec4 r = rim(p.x / len, 0); under = ${BODY_T}. - p.y - r.z; return vec3(r.xy, ${BODY_T}. - p.y); }`;
 
 // ---- pass 1: colour (alpha = roughness) and normal of the bare wood ----
 const BARE = WOOD_GLSL + COMMON + `
-uniform vec3 edges; uniform vec4 stripe[2]; uniform int lay, onePiece, capped, ash, koa; uniform ivec2 ashOn; uniform float amt, neckHalf, capT;
-// How deep the edge treatment (edges: width, depth, exponent; 0 = chamfer) has cut into the top at q. sunk: how far the facet lowers the rim there, fading out inwards
-float cutAt(vec2 q, out float sunk){
-  float d = edgeAt(q).r; vec4 r = rim(texelFetch(field, ivec2((q - frame.xy) / frame.zw * vec2(textureSize(field, 0))), 0).b / len); float t = clamp(1. - d / r.w, 0., 1.), k = r.w / edges.x, a = edges.y * (edges.z > 2.1 ? sqrt(k) : k);
-  sunk = r.z * t; return edges.z == 0. ? a * t : a * (1. - pow(1. - pow(t, edges.z), 1. / edges.z));
-}
+uniform vec4 stripe[2]; uniform int lay, onePiece, capped, ash, koa; uniform float amt, neckHalf, capT;
 void bake(vec2 p){
-  vec2 q = p, T = vec2(1., 0.); float z = face == 1 ? ${BODY_T}. : 0., cut = 0., sunk = 0., glue = 9., lean = 1., k = 1., r; int slot = 0; vec3 P, c, n;
-  if (face == 2) { vec3 o = onSide(p, T); q = o.xy; z = o.z; cut = under; } else if (face == 0) { cut = cutAt(q, sunk); z = cut + sunk; }
+  vec2 q = p, aside = asideOf(face == 2 ? p.x / len : along(p)); float d = edgeAt(p).r, t = 1., z = 0., cut = 0., glue = 9., lean = 1., k = 1., r; int slot = 0; vec3 P, c, n;
+  if (face == 2) { vec3 o = onSide(p, cut); q = o.xy; z = o.z; }
+  else { float u = along(p); vec4 r = rim(u, 0), e = rim(u, 1); t = unroll(q, d, face == 0 ? vec2(r.w, e.x) : e.yz, aside); cut = (face == 0 ? e.x : e.z) * cutOf(t, face == 0 ? edgeN.x : edgeN.y); z = face == 0 ? cut + r.z * t : ${BODY_T}. - cut; }
   if (capped == 1 && face != 1 && cut < capT) {
     float x = abs(q.x); slot = 1; k = amt; P = vec3(lay == 1 ? vec2(q.x + 85., q.y) : lay == 2 ? vec2(x * .82 + q.y * .57, q.y * .82 - x * .57) : vec2(x, q.y), cut);
     if (lay != 1) { glue = x * 1.6; lean = q.x < 0. ? -1. : 1.; }
@@ -68,21 +76,26 @@ void bake(vec2 p){
     float x = q.x; if (onePiece == 1) x += 40.; else { glue = abs(x); if (x > 0.) q.y += 260.; x += x < 0. ? 173. : 24.; }
     if (neckHalf > 0.) glue = abs(abs(q.x) - neckHalf); P = vec3(x, q.y, z);
   }
-  if (koa == 1) { vec3 e = edgeAt(q); if (face == 2 ? cut < bindH : e.r < bindW) { slot = 2; glue = 9.; P = vec3((face == 2 ? 0. : e.r) + 9., face == 2 ? p.x : e.b, cut); } }
+  if (koa == 1 && (face == 2 ? cut < bindH : d < bindW)) { slot = 2; glue = 9.; P = vec3((face == 2 ? 0. : d) + 9., face == 2 ? p.x : along(p) * len, cut); }
   if (capped == 1 && slot < 2 && face != 1) glue = min(glue, abs(cut - capT));                    // glue line under the top
   wood(slot, P, k, c, n, r); n.xy *= lean;
-  if (ash > 0 && (slot == 0 ? ashOn.x : slot == 1 ? ashOn.y : 0) == 1) { float l = dot(c, LUM), g = smoothstep(.6, .24, l); c = ash == 1 ? mix(vec3(.34, .29, .235) * (.7 + .5 * l), vec3(.075, .058, .046), g) : ash == 2 ? mix(vec3(.02, .021, .023), vec3(.004), g) : c * vec3(1.05, .9, .68); }
-  if (face == 2) { c *= 1. - .24 * T.x * T.x; n = normalize(vec3(dot(n.xy, T), n.x * .4, n.z)); }   // end grain is darker
+  if (ash > 0 && slot == 0) { float l = dot(c, LUM), g = smoothstep(.6, .24, l); c = ash == 1 ? mix(vec3(.34, .29, .235) * (.7 + .5 * l), vec3(.075, .058, .046), g) : ash == 2 ? mix(vec3(.02, .021, .023), vec3(.004), g) : c * vec3(1.05, .9, .68); }
+  c *= 1. - .24 * aside.y * aside.y * t * t; if (face == 2) n = normalize(vec3(dot(n.xy, vec2(-aside.y, aside.x)), n.x * .4, n.z));   // end grain is darker
   outColor = c * (1. - .4 * smoothstep(.17, .05, glue)); outAlpha = r; outNormal = n * .5 + .5;
 }`;
 
 // ---- pass 2: stain, California burst, flakes, edge burst, splatter, binding ----
-const FINISH = COMMON + `
-uniform sampler2D woodC, woodN; uniform vec3 C[4], splatC, flakeC, bindC; uniform int mode, nC, alt, cali, edge, bind, splat, flake; uniform float caliW, edgeW, wet, metalAmt;
-vec3 H(vec2 c, float s){ uvec3 v = uvec3(ivec3(ivec2(floor(c)), int(s))) * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3(v) * 2.3283064e-10; }
-float N(vec2 p, float s){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(H(i, s).x, H(i + vec2(1., 0.), s).x, f.x), mix(H(i + vec2(0., 1.), s).x, H(i + 1., s).x, f.x), f.y); }
-float fbm(vec2 p, float s){ return N(p, s) * .55 + N(p * 2.1 + 7., s + 1.) * .28 + N(p * 4.3 + 3., s + 2.) * .17; }
-vec4 cell(vec2 p, float s){ vec2 i = floor(p); vec4 r = vec4(9., 9., 0., 0.); for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 c = i + vec2(a, b); vec3 h = H(c, s); float d = length(c + h.xy - p); if (d < r.x) r = vec4(d, r.x, h.z, fract(h.x * 57. + h.y * 91.)); else if (d < r.y) r.y = d; } return r; }
+const FINISH = COMMON + NOISE + `
+#ifdef RELIC
+${WEAR}
+#endif
+uniform sampler2D woodC, woodN; uniform vec3 C[4], splatC, flakeC, bindC, gapC, look; uniform int mode, nC, alt, cali, edge, bind, splat, flake, crack; uniform float caliW, edgeW, wet, metalAmt, gapM, pores;
+// Crackle paint: mm to the nearest gap, negative inside it. Wide gaps part it into islands; finer ones branch off them and taper out
+float crackle(vec3 q, vec3 up){
+  vec3 g = q + 8. * (vec3(fbm(q * .06, 3.), fbm(q * .06 + 50., 3.), .5) - .5) + 1.9 * wobble(q * .5, 5.) + .7 * wobble(q * 1.9, 6.);
+  vec2 a = net(g, vec3(1. / 30.), 6., up), b = net(g, vec3(1. / 12.), 7., up), c = net(g, vec3(1. / 5.), 9., up); float dense = smoothstep(.38, .7, N(q * .014, 8.)), w = .8 + .5 * N(q * .11, 4.);
+  float e = a.x - mix(.6, 1.5, a.y) * w; e = min(e, b.x - max(b.y < .3 ? -1. : .75 * smoothstep(10., 0., a.x) - .16, mix(.3, .9, b.y) * w * dense * 1.3 - .3)); return min(e, c.x - (c.y < .5 ? -1. : .42 * smoothstep(3.6, 0., min(a.x, b.x)) - .12));
+}
 vec3 blend(vec3 a, vec3 b, float t){ return exp(mix(log(a + .003), log(b + .003), t)) - .003; }                     // mixes dye concentrations
 vec3 tilted(vec2 h, float a){ float r = sqrt(-2. * log(max(h.x, .002))) * a, t = h.y * 6.2832; return normalize(vec3(r * cos(t), r * sin(t), 1.)); }
 vec3 hue(float h){ return clamp(abs(fract(h + vec3(0., 2., 1.) / 3.) * 6. - 3.) - 1., 0., 1.); }
@@ -100,24 +113,39 @@ float fling(vec2 p, float s){
   vec4 a = cell(p / 8., s), b = cell(p / 2.8, s + 5.); float g = N(p * .02, s + 6.); if (a.z > .8) m = max(m, smoothstep(.02, -.02, a.x - .03 - .15 * a.w * a.w)); if (b.z > 1.12 - g * .42) m = max(m, smoothstep(.05, -.05, b.x - .08 - .2 * b.w * b.w)); return m;
 }
 void bake(vec2 p){
+  if (face < 2 && edgeAt(p).r < -16.) return;                                                                         // outside the body
   ivec2 px = ivec2(gl_FragCoord.xy); vec4 wc = face == 3 ? vec4(.5) : texelFetch(woodC, px, 0); vec3 w = wc.rgb, up = vec3(0., 0., 1.), n = face == 3 ? up : texelFetch(woodN, px, 0).xyz * 2. - 1., grain = n;
-  vec2 q = p, T; float d = 0., db = 0., z = 0., rough = wc.a, metal = 0.;
-  if (face == 2) { vec3 o = onSide(p, T); vec2 out2 = vec2(T.y, -T.x); if (edgeAt(o.xy + out2 * 3.).r > 0.) out2 = -out2; z = under; q = o.xy + out2 * z; } else if (face == 3) d = db = 400.; else { vec3 e = edgeAt(p); d = e.r; db = max(e.g, 0.); }
+  vec2 q = p; float d = 0., db = 0., z = 0., rough = look.x, metal = look.y; outSpec = look.z;
+  float rims = -99.; vec2 at = p, toRim = vec2(0., 400.); vec3 P = vec3(p, 0.), Up = up;                                                                                       // where this point is, and which way its surface faces. q: the surface laid flat
+  if (face < 3) {
+    float u = face == 2 ? p.x / len : along(p); vec4 r = rim(u, 0), e = rim(u, 1); vec2 aside = asideOf(u);
+    if (face == 2) { vec3 o = onSide(p, z); vec2 w = vec2(r.w, e.x); q = o.xy + aside * (z - w.y + reach(w) * 1.5708 - w.x); P = vec3(o.xy, -o.z); Up = vec3(aside, 0.); at = o.xy; }
+    else {
+      vec3 f = edgeAt(p); d = f.r; db = max(f.g, 0.); float t = unroll(at, d, face == 0 ? vec2(r.w, e.x) : e.yz, aside), k = smoothstep(45., 0., d);
+      P = vec3(at, face == 0 ? -e.x * cutOf(t, edgeN.x) - r.z * k : e.z * cutOf(t, edgeN.y) + e.w * k - ${BODY_T}.); Up = normalize(vec3(aside * t, sqrt(1.001 - t * t)));
+    }
+    #ifdef RELIC
+    {
+      vec2 a = vec2(r.w, e.x), b = e.yz, c = vec2(reach(a), reach(b)) * .785; float side = ${BODY_T}. - r.z - e.w - e.x - e.z, x = face == 0 ? edgeAt(p).r + c.x * 2. - a.x : face == 1 ? edgeAt(p).r + c.y * 2. - b.x : z - e.x;      // mm along the surface to the rim; the edges wear most in the middle of their rounding, c from there
+      toRim = face == 0 ? vec2(0., side + x) : face == 1 ? vec2(side + x, 0.) : vec2(x, side - x);
+      vec2 off = face == 0 ? vec2(abs(x - c.x), 99.) : face == 1 ? vec2(99., abs(x - c.y)) : vec2(x + c.x, side - x + c.y), m = (rim(u + 14. / len, 0).xy + rim(u - 14. / len, 0).xy) * .5; float tip = smoothstep(1., 7., dot(r.xy - m, aside));
+      for (int i = 0; i < 2; i++) { vec3 R = vec3(r.xy, float(i) * 60.); float s = mbm(R * .024, 80.), k = M(R * .11, 84.), j = M(R * .42, 86.); rims = max(rims, min(7., BY(9. * (s - .66) + 5. * (k - .6) - .8 + 2. * tip, 14. * (s - .52) + 6. * (k - .5) - .6 + 4. * tip, 20. * (s - .36) + 8. * (k - .45) + .8 + 7. * tip) + 2.4 * (j - .5)) - off[i]); }
+    }
+    #endif
+  } else d = db = 400.;
   near = dot(textureLod(woodC, gl_FragCoord.xy / vec2(textureSize(woodC, 0)), 6.5).rgb, LUM); mean = mix(dot(textureLod(woodC, vec2(.5), 99.).rgb, LUM), near, .35); float rel = face == 3 ? 1. : dot(w, LUM) / mean, k = mode == 1 && alt == 1 ? 1.7 : 1.;
-  vec3 bare = mix(w * 1.05 + .008, pow(w, vec3(1.1, 1.14, 1.2)) * vec3(.97, .94, .88), wet), col = bare, clear = mix(vec3(dot(bare, LUM)), bare, .74) * mix(1., smoothstep(.1, 1., rel), .5);
-  float along = smoothstep(195., -5., q.y + q.x * .12);                                                              // fades: 0 at the neck, 1 at the tail
+  vec3 base = gapC, bare = mix(w * 1.05 + .008, pow(w, vec3(1.1, 1.14, 1.2)) * vec3(.97, .94, .88), wet), col = bare, clear = mix(vec3(dot(bare, LUM)), bare, .74) * mix(1., smoothstep(.1, 1., rel), .5);
+  float down = smoothstep(195., -5., q.y + q.x * .12);                                                               // fades: 0 at the neck, 1 at the tail
   if (mode == 1) col = stain(w, C[0], rel, k);
   else if (mode == 2) col = stain(w, db > 40. ? blend(C[1], C[0], smoothstep(40., 92., db)) : blend(C[2], C[1], smoothstep(2., 42., db)), rel, 1.);
-  else if (mode == 3) col = blend(alt == 1 ? clear : stain(w, C[0], rel, 1.), stain(w, C[1], rel, 1.), along);
+  else if (mode == 3) col = blend(alt == 1 ? clear : stain(w, C[0], rel, 1.), stain(w, C[1], rel, 1.), down);
   else if (mode == 4) col = mix(mix(vec3(dot(bare, LUM)), bare, .5) * .92 + .01, C[0] * (.25 + .6 * min(rel, 1.)), smoothstep(1.18, .84, rel) * .95);
-  else if (mode == 5) { col = mix(vec3(.007, .007, .008), nC > 1 ? mix(C[0], C[1], along) : C[0], smoothstep(.86, .45, rel)); }
+  else if (mode == 5) { col = mix(vec3(.007, .007, .008), nC > 1 ? mix(C[0], C[1], down) : C[0], smoothstep(.86, .45, rel)); }
   else if (mode == 6) col = C[0] * (.985 + .03 * fbm(q * .02, 1.));
   else if (mode == 7 || mode == 9) { vec3 h = H(q / .17, 21.); n = tilted(h.xy, .075); col = C[0] * (.86 + .28 * h.z); metal = metalAmt; rough = .36; }
   else if (mode == 8) { vec4 f = cell(q / .62, 22.); float h = fract(f.z * 37. + f.w * 11.); vec3 c = nC > 1 ? mix(C[0], C[1], smoothstep(.35, .65, fbm(q * .012, 2.))) : C[0]; n = tilted(f.zw, .27); col = mix(c, hue(h) * .8 + .08, alt == 1 ? .3 + .35 * f.z : 0.) * (alt == 1 ? .12 + 2. * f.w * f.w * f.w : .45 + 1.1 * f.w); col = mix(c * .35, col, smoothstep(.02, .16, f.y - f.x)); metal = .95; rough = .22; }
-  else if (mode == 10) {
-    vec2 g = q + 7. * vec2(fbm(q * .09, 3.), fbm(q * .09 + 50., 3.)) + 2.2 * vec2(N(q * .45, 5.), N(q * .45 + 20., 5.)); vec4 a = cell(g / 25., 6.), b = cell(g / 9., 7.); float r = smoothstep(.42, .62, N(q * .016, 8.)), e = min((a.y - a.x) * 25. - 3.2, (b.y - b.x) * 9. - mix(-.4, 1.9, r)), t = clamp((q.y + 90.) / 300., 0., 1.) * float(nC - 2);
-    vec3 base = nC > 2 ? mix(C[1 + int(t)], C[min(nC - 1, 2 + int(t))], smoothstep(.3, .7, fract(t))) : C[1]; col = mix(base, C[0], smoothstep(-.12, .12, e)); n = normalize(vec3(-vec2(dFdx(e), dFdy(e)) * exp(-e * e * 9.) * 1.6, 1.)); rough = .45;
-  } else if (mode == 11) {
+  else if (mode == 10) { float t = clamp((q.y + 90.) / 300., 0., 1.) * float(nC - 2); base = nC > 2 ? mix(C[1 + int(t)], C[min(nC - 1, 2 + int(t))], smoothstep(.3, .7, fract(t))) : C[1]; col = C[0]; }
+  else if (mode == 11) {
     vec2 g = q * .0085; for (int i = 0; i < 3; i++) g += 1.05 * vec2(N(g * 1.6 + float(i) * 5.2, 9.) - .5, N(g * 1.6 + 31. + float(i) * 3.1, 9.) - .5); float v = (g.x * 1.1 + g.y * .8) * 2.6, f = fract(v), e = fwidth(v) * .8; vec3 l = C[nC - 1];
     #define band(a, b) (smoothstep(a - e, a + e, f) * (1. - smoothstep(b - e, b + e, f)))
     col = mix(C[0], l, band(.5, .555)); col = mix(col, C[1], band(.555, .76)); col = mix(col, l, band(.76, .8)); col = mix(col, C[1], band(.88, .905)); col = mix(col, l, band(.955, .975));
@@ -125,7 +153,11 @@ void bake(vec2 p){
   else if (mode == 13) { vec4 f = cell(q / 15., 11.), g = cell(q / 6. + 9., 12.); n = normalize(tilted(f.zw, .16) + tilted(g.zw, .07)); col = C[0] * (.6 + .5 * f.w + .2 * g.w); col = mix(col, vec3(.85), .3 * smoothstep(.05, 0., f.y - f.x)); metal = .55; rough = .16; }
   else if (mode == 14) { float a = fling(q, 37.); n = up; col = mix(C[0], C[1], a); rough = mix(.5, .3, a); if (nC > 2) col = mix(col, C[2], fling(q + 7., 47.)); }
   else if (mode == 15) { vec2 g = q / 2.1, f = fract(g) - .5; ivec2 i = ivec2(floor(g)); bool warp = ((i.x + i.y) & 3) < 2; float u = warp ? f.x : f.y, v = warp ? f.y : f.x, h = H(vec2(floor((warp ? q.x : q.y) * 7.), warp ? i.y : i.x), 13.).x; vec2 t = vec2(u * .8 + (h - .5) * .2, v * .22); n = normalize(vec3(warp ? t : t.yx, 1.)); col = mix(C[0], C[1], .2 + .5 * h) * (1. - 1.5 * u * u) * (warp ? 1. : .72); metal = .75; rough = .34; }
-  if (mode == 6 || mode == 11 || mode == 12) n = up;
+  if (mode == 6 || mode > 9 && mode < 13) n = normalize(vec3(grain.xy * pores, 1.));
+  if (mode == 10 || crack > 0) {                                                                                      // islands of the colour on top of another one
+    float e = crackle(P, Up), m = smoothstep(-.09, .09, e); vec3 h = H(q / .17, 23.); if (gapM > 0.) base *= .86 + .28 * h.z; base *= 1. - .35 * exp(e * 5.); col = mix(base, col, m); metal = mix(gapM, metal, m); outSpec = mix(gapM > 0. ? 1. : look.z, outSpec, m); rough = mix(gapM > 0. ? .36 : look.x, rough, m);
+    n = normalize(vec3(mix(gapM > 0. ? tilted(h.xy, .075).xy : vec2(0.), n.xy, m) - vec2(dFdx(e), dFdy(e)) * exp(-e * e * 9.) * 1.6, 1.));
+  }
 
   float dust = H(q * 6., 14.).x - .5, a = cali == 0 ? 1. : cali == 1 || cali == 3 ? smoothstep(caliW * 1.12, caliW * .16, db) : smoothstep(caliW * .1, caliW * 1.05, db);
   if (cali > 2) clear = bare * vec3(1.02, .7, .34);                                                                   // summer: amber instead of clear
@@ -135,7 +167,7 @@ void bake(vec2 p){
     float v = fbm(q * vec2(.021, .012) + 11., 15.) + (N(q * .3, 16.) - .5) * .035 + (1. - rel) * .02, s = flake == 2 ? max(.049 - abs(v - .5), v - .665) : min(.016 - abs(v - .5), (N(q * .02, 17.) - .45) * .1), m = smoothstep(-.003, .003, s); vec4 f = cell(q / .95, 18.);
     col = mix(col * mix(1., .4, smoothstep(-.016, -.002, s)), flakeC * (.35 + 1.4 * f.w), m); n = normalize(mix(n, tilted(f.zw, .32), m)); metal = mix(metal, 1., m); rough = mix(rough, .2, m);
   }
-  float t = 1. - exp(-4.5 * exp(-pow(db / (.52 * edgeW), 2.))); t = clamp(t + dust * .3 * t * (1. - t), 0., 1.);
+  vec3 low = col; float t = 1. - exp(-4.5 * exp(-pow(db / (.52 * edgeW), 2.))); t = clamp(t + dust * .3 * t * (1. - t), 0., 1.);
   if (edge == 1 || edge == 4) { col = mix(col, edge == 1 ? vec3(.0045, .0045, .005) : vec3(.8, .81, .8), t); n = normalize(mix(n, up, t)); metal *= 1. - t; rough = mix(rough, .5, t); }
   else if (edge == 2) col *= exp(-3.4 * t); else if (edge == 3) col *= exp(-2.9 * smoothstep(edgeW * .4, edgeW * 2.1, db)); else if (edge == 5) col *= pow(vec3(.86, .4, .08), vec3(t));
   if (splat > 0) { float m = fling(q, 63.); col = mix(col, splatC, m); metal *= 1. - m; if (splat == 2) n = normalize(vec3(mix(n.xy, -vec2(dFdx(m), dFdy(m)) * 1.4, max(m, step(.001, fwidth(m)))), 1.)); else n = normalize(mix(n, up, m)); }
@@ -144,7 +176,11 @@ void bake(vec2 p){
     if (b < bw) { n = bind == 1 ? grain : up; metal = 0.; col = bind == 1 ? bare : bind == 2 ? bindC : bind == 3 ? vec3(mod(floor(b / bw * 5.), 2.) < 1. ? .012 : .78) : mix(hue(.36 + .5 * fbm(q * .16, 19.)), vec3(.62, .72, .68), .62) * (.45 + .7 * fbm(q * .5, 20.)); }
     col *= 1. - .6 * smoothstep(.2, .06, abs(b - bw));
   }
-  outColor = col; outNormal = n * .5 + .5; outOrm = vec3(1., rough, metal);
+  float lac = 1.;
+  #ifdef RELIC
+  { bool plastic = bind > 1 && face != 1 && face != 3 && b < bw; vec2 f = wear(P, at, toRim, rims); lac = relic(P, Up, plastic ? vec2(-20.) : f, w, low, col, n, rough, metal, outSpec); }
+  #endif
+  outColor = col; outNormal = n * .5 + .5; outOrm = vec3(lac, rough, metal);
 }`;
 
 // ---- options -> uniforms ----
@@ -166,47 +202,50 @@ const regionOf = (face, g) => face === 2 ? [0, 0, g.len, BODY_T] : [FRAME.x0, FR
 const bareWoods = lru(5), painted = {}, mats = Object.fromEntries(FACES.map(n => [n, new THREE.MeshPhysicalMaterial({ name: 'finish ' + n })]));
 function bareWood(s, L, g, face, F, bindW, bindH) {
   const onyx = F.mode === 'onyx', body = onyx ? 'swamp-ash' : s.body, top = onyx ? 'swamp-ash' : s.top, koa = +(s.binding === 'flamed-koa' && face !== 1), neck = face === 1 && s.joint === 'neck-through' ? opt(s, 'neck') : null, stripes = neck?.stripes || [], capped = +(s.topType !== 'none' && face !== 1);
-  const u = { face, bindW, bindH, koa, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), onePiece: +(s.pieces === '1-piece'), edges: new THREE.Vector3(surface.EDGE_WIDTH[s.edges], surface.TOP_DROP[s.edges], { beveled: 0, sculpted: 2.35 }[s.edges] ?? 2),
+  const u = { face, bindW, bindH, koa, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), onePiece: +(s.pieces === '1-piece'), edges: s.edges,
     capT: Math.max(s.topType === 'half' ? 6.35 : .6, /natural-top/.test(s.binding) ? Math.max(bindH, surface.TOP_DROP[s.edges]) + .1 : 0),      // a natural binding needs a top that deep
-    amt: { standard: .75, '5a': 1.05, '7a': 1.35 }[s.grade], neckHalf: neck ? L.halfAt(0) : 0, ash: onyx ? 0 : ['none', 'antique-ash', 'blacked-out-ash', 'summer-ash'].indexOf(s.ash) };
+    amt: { standard: .75, '5a': 1.05, '7a': 1.35 }[s.grade], neckHalf: neck ? L.halfAt(0) : 0, ash: onyx || !/ash$/.test(body) ? 0 : ['none', 'antique-ash', 'blacked-out-ash', 'summer-ash'].indexOf(s.ash) };
   const ids = neck ? [body, neck.wood, ...stripes.map(t => t[0])] : [body, top, 'flamed-koa'];
-  return bareWoods(JSON.stringify([ids, u, stripes, face === 1 ? '' : L.outlineKey]), () => bake({ region: regionOf(face, g), ppm: PPM, maps: ['color', 'normal'], key: 'bare wood', frag: BARE, uniforms: { ...woodUniforms(ids), ...g.uniforms, ...u, ashOn: new THREE.Vector2(+/ash$/.test(body), +(!neck && /ash$/.test(top))), stripe: [0, 1].map(i => new THREE.Vector4(stripes[i]?.[1] || 0, stripes[i]?.[2] || 0, 0, 0)) } }));
+  return bareWoods(JSON.stringify([ids, u, stripes, face === 1 ? '' : g.key]), () => bake({ region: regionOf(face, g), ppm: PPM, maps: ['color', 'normal'], key: 'bare wood', frag: BARE, uniforms: { ...woodUniforms(ids), ...g.uniforms, ...u, stripe: [0, 1].map(i => new THREE.Vector4(stripes[i]?.[1] || 0, stripes[i]?.[2] || 0, 0, 0)) } }));
 }
-function set(m, props) { for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (!m[k] !== !props[k]) m.needsUpdate = true; const { normalScale, sheenColor, ...rest } = props; m.normalScale.setScalar(normalScale ?? 1); m.sheenColor.set(sheenColor || '#000').multiplyScalar(2); Object.assign(m, rest); }
-const surfaceOf = (F, coat, full, b, normalMap) => ({
-  map: b.color, normalMap: full ? b.normal : normalMap, roughnessMap: full ? b.orm : null, metalnessMap: full ? b.orm : null, ...COATS[coat],
-  roughness: full ? 1 : F.mode === 'solid' ? .55 : coat === 'raw' ? .62 : .42, metalness: full ? 1 : MODES.indexOf(F.mode) < 5 && coat !== 'raw' ? .17 : 0,
-  specularIntensity: coat === 'raw' || full ? 1 : .22,                      // wood and pigment lie in the lacquer: only the lacquer itself has a surface against air
-  sheen: F.mode === 'shift' ? 1 : 0, sheenRoughness: .55, sheenColor: F.mode === 'shift' ? F.c[1] : null,
-});
+const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'specularIntensityMap', 'clearcoatMap', 'clearcoatNormalMap'];
+function set(m, props) { for (const k of MAPS) if (!m[k] !== !props[k]) m.needsUpdate = true; const { normalScale, sheenColor, ...rest } = props; m.normalScale.setScalar(normalScale ?? 1); m.clearcoatNormalScale.setScalar(.3); m.sheenColor.set(sheenColor || '#000').multiplyScalar(2); Object.assign(m, rest); }
+// Roughness, metalness and specular intensity of a colour: wood and pigment lie in the lacquer, only the lacquer itself has a surface against air
+const baseOf = (F, coat) => [F.mode === 'solid' ? .55 : coat === 'raw' ? .62 : .42, MODES.indexOf(F.mode) < 5 && coat !== 'raw' ? .17 : 0, coat === 'raw' || TEXTURED.includes(F.mode) && F.mode !== 'crackle' ? 1 : .22];
+const surfaceOf = (F, coat, full, b, normalMap, age = 0) => {
+  const [roughness, metalness, specularIntensity] = full ? [1, 1, 1] : baseOf(F, coat), orm = full ? b.orm : null;
+  return { map: b.color, normalMap: full ? b.normal : normalMap, roughnessMap: orm, metalnessMap: orm, specularIntensityMap: orm, clearcoatMap: age ? orm : null, clearcoatNormalMap: age && !FLAKY.includes(F.mode) ? b.normal : null, ...COATS[coat], ...(age && coat === 'gloss' && { clearcoatRoughness: [0, .05, .09, .15][age] }), roughness, metalness, specularIntensity,
+    sheen: F.mode === 'shift' ? 1 : 0, sheenRoughness: .55, sheenColor: F.mode === 'shift' ? F.c[1] : null };
+};
+// Crackle paint on this face, with the colour in its gaps
+const cracks = (s, F, coat, rear) => { const on = /^(solid|metal)$/.test(F.mode) && cracked(s, rear), o = opt(s, 'under'); return { on, uniforms: { look: new THREE.Vector3(...baseOf(F, coat)), crack: +on, gapC: lin(on ? o.c[0] : '#fff'), gapM: on && o.type === 'metal' ? .85 : 0 } }; };
 
 // State keys the body finish depends on
-export const FINISH_KEYS = ['shape', 'strings', 'bridge', 'scaleType', 'multi', 'fixed', 'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'cali', 'caliW', 'edge', 'edgeW', 'splat', 'splatStyle', 'flake', 'flakeStyle', 'coat', 'rear', 'topType', 'top', 'body', 'grade', 'match', 'pieces', 'ash', 'edges', 'binding', 'joint', 'neck'];
+export const FINISH_KEYS = ['shape', 'strings', 'bridge', 'scaleType', 'multi', 'fixed', 'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'cali', 'caliW', 'edge', 'edgeW', 'splat', 'splatStyle', 'flake', 'flakeStyle', 'coat', 'rear', 'crack', 'under', 'relic', 'topType', 'top', 'body', 'grade', 'match', 'pieces', 'ash', 'edges', 'binding', 'joint', 'neck'];
 let last;
 // The three materials are persistent: calling this again after an option changed updates them in place, no geometry rebuild needed.
-// top/back uv: planar 0..1 over FRAME (u = (x - x0) / w, v = (Y - y0) / h, same frame for the back). side uv: u = distance along L.outline 0..1, v = 0 at the back face .. 1 at the top face
+// top/back uv: planar 0..1 over FRAME (u = (x - x0) / w, v = (Y - y0) / h, same frame for the back), with the rounded edge unrolled outwards. side uv: u = distance along L.outline 0..1, v = 0 at the back face .. 1 at the top face
 export function bodyMaterials(s, L) {
-  const key = FINISH_KEYS.map(k => s[k]).join('|'); if (key === last) return mats; last = key;
-  const g = shapeOf(s, L), [bind, w = 0, bindH = 0, bindHex] = BIND[s.binding] || [0], bindW = w || surface.EDGE_WIDTH[s.edges];
+  const g = shapeOf(s, L), key = g.key + FINISH_KEYS.map(k => s[k]).join('|'); if (key === last) return mats; last = key;
+  const [bind, w = 0, bindH = 0, bindHex] = BIND[s.binding] || [0], bindW = w || surface.EDGE_WIDTH[s.edges];
   FACES.forEach((name, face) => {
-    const { F, cali, edge } = plan(s, face), coat = coatOf(s, !face), wood = bareWood(s, L, g, face, F, bindW, bindH), plainRear = face && s.rear !== 'match-top-with-bursts', splat = plainRear || s.splat === 'none' ? 0 : s.splatStyle === 'textured' ? 2 : 1, flake = face || s.flake === 'none' ? 0 : s.flakeStyle === 'artistry' ? 2 : 1, full = TEXTURED.includes(F.mode) || flake > 0 || splat === 2;
-    const old = painted[name], b = painted[name] = bake({ region: regionOf(face, g), ppm: PPM, maps: full ? ['color', 'normal', 'orm'] : ['color'], key: 'finish', frag: FINISH, into: old, uniforms: { ...g.uniforms, ...colours(F), face, woodC: wood.color, woodN: wood.normal, cali: CALI.indexOf(cali), edge: EDGE.indexOf(edge), caliW: +s.caliW, edgeW: +s.edgeW, wet: WET[coat], bind, bindW, bindH, bindC: lin(bindHex || '#fff'), splat, splatC: lin(splat ? opt(s, 'splat').c[0] : '#fff'), flake, flakeC: lin(flake ? opt(s, 'flake').c[0] : '#fff') } });
+    const { F, cali, edge } = plan(s, face), coat = coatOf(s, !face), wood = bareWood(s, L, g, face, F, bindW, bindH), plainRear = face && s.rear !== 'match-top-with-bursts', splat = plainRear || s.splat === 'none' ? 0 : s.splatStyle === 'textured' ? 2 : 1, flake = face || s.flake === 'none' ? 0 : s.flakeStyle === 'artistry' ? 2 : 1, crack = cracks(s, F, coat, face), wear = spotsOf(L, s.relic), { age } = wear, full = TEXTURED.includes(F.mode) || flake > 0 || splat === 2 || crack.on || age > 0,
+      woody = MODES.indexOf(F.mode) < 6, pores = woody ? 1 : !/ash$|mahogany/.test(face || s.topType === 'none' ? s.body : '') ? 0 : coat === 'gloss' ? .12 : .55;      // pores: how far the grain shows in the surface
+    const old = painted[name], b = painted[name] = bake({ region: regionOf(face, g), ppm: PPM, maps: full ? ['color', 'normal', 'orm'] : ['color'], key: age ? 'relic' : 'finish', frag: age ? '#define RELIC\n' + FINISH : FINISH, into: old, uniforms: { ...g.uniforms, ...colours(F), ...crack.uniforms, ...age && { ...wear, gloss: +(coat === 'gloss'), opaque: +!woody, soft: woody && /raw|oil/.test(coat) ? 9 : .09, grime: 1 }, pores, face, woodC: wood.color, woodN: wood.normal, cali: CALI.indexOf(cali), edge: EDGE.indexOf(edge), caliW: +s.caliW, edgeW: +s.edgeW, wet: WET[coat], bind, bindW, bindH, bindC: lin(bindHex || '#fff'), splat, splatC: lin(splat ? opt(s, 'splat').c[0] : '#fff'), flake, flakeC: lin(flake ? opt(s, 'flake').c[0] : '#fff') } });
     if (old && old.rt !== b.rt) old.dispose();
-    const woody = MODES.indexOf(F.mode) < 6, pores = /ash$|limba|mahogany|walnut|koa|wenge|padouk|oak/.test(face || s.topType === 'none' ? s.body : s.top);
-    set(mats[name], { ...surfaceOf(F, coat, full, b, woody || pores ? wood.normal : null), normalScale: full || woody ? 1 : coat === 'gloss' ? .12 : .55 });
+    set(mats[name], { ...surfaceOf(F, coat, full, b, pores ? wood.normal : null, age), normalScale: full ? 1 : pores });
   });
   return mats;
 }
 
-// Same finish for other painted wooden parts (neck, headstock); uv planar in mm. Cached, never dispose it.
-const REGION = [-60, -330, 120, 1300], paints = lru(8);
-export function paintMaterial(s, { gloss = true, wood = 'maple', ...cut } = {}) {
-  const F = lookOf(s), finish = gloss ? 'gloss' : 'satin';
+// Same finish for other painted wooden parts (neck, headstock); uv planar in mm, region: [x0, Y0, w, h]. Cached, never dispose it.
+export function paintMaterial(s, { gloss = true, wood = 'maple', rear, ...cut } = {}) {
+  const F = lookOf(s), finish = gloss ? 'gloss' : 'satin', crack = cracks(s, F, finish, rear), { region, ppm } = cut;
   if (MODES.indexOf(F.mode) < 5) return woodMaterial(wood, { ...cut, finish, tint: F.c[F.mode === 'burst' ? 1 : 0] });
-  return paints(JSON.stringify([F, gloss]), () => {
-    const full = TEXTURED.includes(F.mode), m = new THREE.MeshPhysicalMaterial({ name: 'paint' });
-    const b = F.mode === 'solid' ? {} : bake({ region: REGION, ppm: 5, maps: full ? ['color', 'normal', 'orm'] : ['color'], key: 'finish', frag: FINISH, uniforms: { ...colours(F), face: 3, frame, len: 1, woodC: flat, woodN: flat, field: flat, line: flat, cali: 0, edge: 0, caliW: 60, edgeW: 30, wet: 1, bind: 0, bindW: 0, bindH: 0, bindC: lin('#fff'), splat: 0, splatC: lin('#fff'), flake: 0, flakeC: lin('#fff') } });
-    for (const t of b.rt?.textures || []) { t.repeat.set(1 / REGION[2], 1 / REGION[3]); t.offset.set(-REGION[0] / REGION[2], -REGION[1] / REGION[3]); }
-    set(m, { ...surfaceOf(F, finish, full, b, null), map: b.color || null }); if (!b.color) m.color.set(F.c[0]); return { m };
-  }).m;
+  return keep('paint' + JSON.stringify([F, gloss, crack, region]), () => {
+    const full = TEXTURED.includes(F.mode) || crack.on, m = new THREE.MeshPhysicalMaterial({ name: 'paint' });
+    const b = F.mode === 'solid' && !crack.on ? {} : bake({ region, ppm, maps: full ? ['color', 'normal', 'orm'] : ['color'], key: 'finish', frag: FINISH, uniforms: { ...colours(F), ...crack.uniforms, pores: 0, face: 3, frame, len: 1, edgeN: new THREE.Vector2(), woodC: flat, woodN: flat, field: flat, line: flat, cali: 0, edge: 0, caliW: 60, edgeW: 30, wet: 1, bind: 0, bindW: 0, bindH: 0, bindC: lin('#fff'), splat: 0, splatC: lin('#fff'), flake: 0, flakeC: lin('#fff') } });
+    for (const t of b.rt?.textures || []) { t.repeat.set(1 / region[2], 1 / region[3]); t.offset.set(-region[0] / region[2], -region[1] / region[3]); }
+    set(m, { ...surfaceOf(F, finish, full, b, null), map: b.color || null }); if (!b.color) m.color.set(F.c[0]); return m;
+  });
 }

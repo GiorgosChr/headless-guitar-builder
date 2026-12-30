@@ -6,7 +6,7 @@ import { woodMaterial } from './woods.js';
 import { metal, plastic, cavity } from './materials.js';
 import { slab, rect, circle, slot, lathe, knurled, tube, bend, spring, warp, place, batch, rounded, remap, refine, drill, inside } from './parts.js';
 import { bodyMaterials } from './finish.js';
-export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover'];
+export const deps = ['shape', 'edges', 'strings', 'scaleType', 'multi', 'fixed', 'frets', 'nut', 'tip', 'joint', 'truss', 'hw', 'bridge', 'hpiece', 'tremCover', 'relic'];
 const { PI, sin, cos, sqrt, abs, min, max, hypot } = Math, UP = PI / 2, TAIL = { rx: UP }, NOSE = { rx: -UP };   // turn a part's +Z axis to -Y or +Y
 const lerp = (a, b, t) => a + (b - a) * t, clamp = v => min(1, max(0, v));
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), end = (y, a, b) => sqrt(1 - clamp((y - a) / (b - a)) ** 2);   // 1 up to a, then a quarter circle down to 0 at b
@@ -23,7 +23,7 @@ const wound = () => windings ||= (() => {
   for (const t of [b.color, b.normal, b.orm]) t.repeat.set(1, 1 / 8);
   return new THREE.MeshPhysicalMaterial({ name: 'wound string', map: b.color, normalMap: b.normal, roughnessMap: b.orm, roughness: 1, metalness: 1 });
 })();
-let bare; const plain = () => bare ||= metal('steel', 'polished').clone();                     // its own copy: strings take no ambient occlusion
+let bare; const plain = () => bare ||= (m => { delete m.defines.WORN; return m; })(metal('steel', 'polished').clone());      // its own copy: strings take no ambient occlusion, and are new on a relic too
 function addString(b, t, path) {
   const g = tube(bend(path, 1.6, 5), t.d / 2, 10);
   if (t.wound) { const uv = g.attributes.uv, wrap = max(.18, t.d * .36); for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / wrap); }

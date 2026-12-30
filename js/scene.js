@@ -18,6 +18,7 @@
 // Touch: one finger as above, two fingers move and zoom. Keys: arrows (Shift: move any way), + -, 0.
 import * as THREE from 'three';
 import { setBakeRenderer } from './bake.js';
+import { NOISE, PARTS_GLSL } from './relic.js';
 
 const RAD = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const EXPOSURE = 1.78, AMBIENT = .45, ROOM = 1600;   // ROOM: distance of the softboxes from the guitar, mm
@@ -59,6 +60,7 @@ function patchChunks(centre) {
 			float roomB = dot( roomPos, reflectVec ); reflectVec = normalize( roomPos + reflectVec * ( sqrt( max( roomB * roomB - dot( roomPos, roomPos ) + ${(ROOM * ROOM).toFixed(1)}, 0. ) ) - roomB ) );`);
   // the softboxes stand close to the guitar, so their light falls off across it
   swap('lights_pars_begin', 'light.direction = directionalLight.direction;', `vec3 boxDir = directionalLight.direction * ${ROOM.toFixed(1)} + ( viewMatrix * vec4( 0., ${centre.toFixed(1)}, 0., 1. ) ).xyz + vViewPosition; light.direction = normalize( boxDir ); light.color *= ${(ROOM * ROOM).toFixed(1)} / dot( boxDir, boxDir ) * ${fall};`);
+  C.normalmap_pars_fragment += `\n#ifdef WORN\n${NOISE}\n#endif`; C.normal_fragment_maps += `\n#ifdef WORN\n${PARTS_GLSL}\n#endif`;      // hardware of a relic
   // a point-like highlight would sit on top of each softbox reflection
   swap('lights_physical_pars_fragment', 'clearcoatSpecularDirect += ccIrradiance * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );', '');
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', '');

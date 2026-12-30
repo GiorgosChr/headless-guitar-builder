@@ -5,11 +5,12 @@ import { opt } from './data.js';
 import { fillet } from './head.js';
 import { woodMaterial } from './woods.js';
 import { paintMaterial } from './finish.js';
+import { wornPart } from './relic.js';
 import { metal, plastic, cavity } from './materials.js';
 import { bake } from './bake.js';
 import { mesh, screw, refine, drill } from './parts.js';
-export const deps = ['shape', 'strings', 'scaleType', 'multi', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'truss', 'topType', 'top', 'body', 'board', 'treat', 'frets', 'bridge', 'wire', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
-  'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'coat'];   // the last ones for painted necks and heads
+export const deps = ['shape', 'strings', 'scaleType', 'multi', 'fixed', 'joint', 'neck', 'profile', 'neckFin', 'tip', 'hpiece', 'overlay', 'headFin', 'truss', 'topType', 'top', 'body', 'board', 'treat', 'frets', 'bridge', 'inlay', 'inlayMat', 'side', 'boardBind', 'scallop', 'nut',
+  'finish', 'trans', 'burst', 'solid', 'metal', 'sparkle', 'special', 'customColor', 'customKind', 'crack', 'under', 'coat', 'relic'];   // the last ones for painted necks and heads
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const range = (n, a = 0, b = 1) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n), mix = (p, q, t) => p.map((v, i) => lerp(v, q[i], t));
@@ -91,13 +92,13 @@ const lid = (line, z0, z1, R) => {
 function shaftAndHead(s, L, surf) {
   const { nut, head } = L, w = nut.half, out = head.outline, slope = head.k, wave = head.style === 'wave', ky = head.style === 'kyber', short = head.style === 'short', o = ky || short ? head.base - nut.Y : 0, joinY = wave ? head.join : short ? head.length : 7.5 + o, startY = wave || short ? Infinity : ky ? o - 5 : 0;      // startY: where the outline of the head begins
   // outline with outward normals, local height above the nut and an edge radius that never exceeds the corner radius
-  const zb = wave ? -14.8 : -11.5, R = wave ? 1.2 : 2.8, solid = s.overlay === 'neck', pts = out.map((p, i) => {
+  const zb = wave ? -14.8 : -11.5, R = wave ? 1.2 : 2.8, pts = out.map((p, i) => {
     const a = out[Math.max(i - 1, 0)], b = out[Math.min(i + 1, out.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = Math.atan2((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]), (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]));
     const y = p[1] - nut.Y - slope * p[0]; return { p, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], y, r: Math.min(R, turn < 0 ? .85 * l / 2 / -turn : R) };
   });
   for (const o of [pts, [...pts].reverse()]) o.forEach((q, i) => { const a = o[i - 1]; if (a) q.r = Math.min(q.r, a.r + .4 * Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1])); });
-  // top of the walls: the wave is flat on top, with a slab of other wood on it unless the neck wood goes all the way up. The Mini Kyber has 1 mm of veneer from the headpiece on
-  const TOP = wave && solid ? head.face : JOINT, wallTop = q => wave ? TOP - (q.y < joinY - .01 ? 0 : LID) : ky && q.y >= o ? head.face - 1 : JOINT;
+  // top of the walls: the wave is flat on top, with a slab of other wood on it. The Mini Kyber has 1 mm of veneer from the headpiece on
+  const TOP = JOINT, wallTop = q => wave ? TOP - (q.y < joinY - .01 ? 0 : LID) : ky && q.y >= o ? head.face - 1 : JOINT;
   // body edge where the neck enters it
   const inBody = L.outline.filter(p => Math.abs(p[0]) < L.halfAt(230) + 1 && p[1] > L.end), Yb = Math.max(...inBody.map(p => p[1])), through = s.joint === 'neck-through';
   const yEnd = L.endAt(0) - nut.Y, yb = Yb - nut.Y, endSlope = L.endAt(1) - L.endAt(0), D12 = nut.Y - L.fretAt(12, 0);
@@ -161,7 +162,7 @@ function shaftAndHead(s, L, surf) {
   let face = null;
   if (wave) {
     geo.push(lid(ring, TOP - LID, TOP, LID)); geo.push(sheet(rows.filter((_, i) => ys[i] > joinY - 3.21).map(r => [r[0], r.at(-1)])));
-    if (!solid) face = lid(head.slab.map((p, i, a) => { const q = a[i - 1] || p, r = a[i + 1] || p, l = Math.hypot(r[0] - q[0], r[1] - q[1]); return { p, n: [-(r[1] - q[1]) / l, (r[0] - q[0]) / l] }; }), JOINT, head.face, .35);
+    face = lid(head.slab.map((p, i, a) => { const q = a[i - 1] || p, r = a[i + 1] || p, l = Math.hypot(r[0] - q[0], r[1] - q[1]); return { p, n: [-(r[1] - q[1]) / l, (r[0] - q[0]) / l] }; }), JOINT, head.face, .35);
   } else if (ky) {                                                         // starts at the loft rows beside the nut
     const sideRows = ys.filter(y => y > o && y < joinY); face = lid([...sideRows.map(y => edge(y, -1)), ...ring, ...sideRows.reverse().map(y => edge(y, 1))], head.face - 1, head.face, .55);
   }
@@ -228,10 +229,9 @@ function slottedBar(L, y0, len, zBase, { drop = 0, over = d => .62 * d + .3 } = 
   }));
   const ends = [0, xs.length - 1].map(i => cap(rows.map(r => r[i]), [i ? 1 : -1, 0, 0])); return mergeGeometries([sheet(rows), ...ends]);
 }
-const wire = s => metal(s.wire === 'gold' ? 'gold' : 'steel', 'polished');
 function nutParts(s, L, add) {
   const base = JOINT + 1;
-  if (s.nut === 'zero-fret') { add(fret(L, 0, .3), wire(s)); add(slottedBar(L, 3.1, 3.4, base, { drop: .25, over: d => d + .1 }), plastic('#17171a', { gloss: .45 })); return; }
+  if (s.nut === 'zero-fret') { add(fret(L, 0, .3), metal('steel', 'polished')); add(slottedBar(L, 3.1, 3.4, base, { drop: .25, over: d => d + .1 }), plastic('#17171a', { gloss: .45 })); return; }
   add(slottedBar(L, 0, 4.4, base), s.nut === 'brass' ? metal('brass', 'satin') : plastic(opt(s, 'nut').c[0], { gloss: .55 }));
 }
 
@@ -308,18 +308,22 @@ function sideDots(s, L, add) {
 }
 export function build(s, L, surf) {
   const g = new THREE.Group(), add = (o, mat) => g.add(o.isObject3D ? o : mesh(o, mat)), { head } = L, hw = 72, region = [-hw, Math.floor(L.end) - 12, 2 * hw, Math.ceil(L.top - L.end) + 24];
-  const painted = s.neckFin.startsWith('painted'), neckMat = painted ? paintMaterial(s, { gloss: /gloss/.test(s.neckFin), wood: opt(s, 'neck'), region, ppm: 7, shift: 200 }) : woodMaterial(opt(s, 'neck'), { region, ppm: 7, shift: 200, finish: { 'raw-satin': 'raw', 'tung-oil': 'oil', 'clear-satin': 'satin', 'clear-gloss': 'gloss' }[s.neckFin] });
-  const boardMat = woodMaterial(opt(s, 'board'), { region: [-44, region[1], 88, Math.ceil(L.nut.Y - L.end) + 92], ppm: 9, finish: 'satin', treat: s.treat });
-  // face of the head: its own veneer, or the wood of the fretboard, of the body top or of the neck
-  const spec = opt(s, { board: 'board', neck: 'neck', top: s.topType === 'none' ? 'body' : 'top' }[s.overlay] || 'overlay'), cut = { region: [-hw, Math.floor(L.nut.Y) - 14, 2 * hw, Math.ceil(head.length) + 28], ppm: 9 };
-  const faceMat = s.headFin === 'black' ? plastic('#0c0c0e', { gloss: .6, coat: 1 }) : s.headFin !== 'natural' ? paintMaterial(s, { gloss: /gloss/.test(s.coat), wood: spec, ...cut }) : { board: boardMat, neck: neckMat }[s.overlay] || woodMaterial(spec, { ...cut, finish: 'gloss' });
+  // relic: the playing hand rubs the lacquer off the middle of the neck, and the edges of the head get knocked
+  const onNeck = { region, ppm: 7 }, straight = { ...onNeck, shift: 200 }, wood = opt(s, 'neck'), painted = s.neckFin.startsWith('painted'), finish = { 'raw-satin': 'raw', 'tung-oil': 'oil', 'clear-satin': 'satin', 'clear-gloss': 'gloss' }[s.neckFin], [y0, y1] = [L.fretAt(s.relic === 'heavy' ? 16 : 11, 0), L.fretAt(s.relic === 'heavy' ? 1 : 2.5, 0)], hem = head.outline;
+  const neckMat = wornPart(s.relic, painted ? paintMaterial(s, { gloss: /gloss/.test(s.neckFin), rear: true, wood, ...straight }) : woodMaterial(wood, { ...straight, finish }), s.relic !== 'none' && woodMaterial(wood, { ...straight, finish: 'raw' }), onNeck,
+    { hem, soft: { raw: 10, oil: 10, satin: 2, gloss: 1.2 }[finish], grime: .2, amber: !painted && /satin|gloss/.test(finish), spots: { medium: [[-1, (y0 + y1) / 2, 19, (y1 - y0) / 2, 0]], heavy: [[0, (y0 + y1) / 2, 52, (y1 - y0) / 2, 0]] }[s.relic] });
+  const onBoard = { region: [-44, region[1], 88, Math.ceil(L.nut.Y - L.end) + 92], ppm: 9 }, boardMat = wornPart(s.relic, woodMaterial(opt(s, 'board'), { ...onBoard, finish: 'satin', treat: s.treat }), null, onBoard, { board: L, amber: /maple/.test(s.board) });
+  // face of the head: its own veneer, or the wood of the fretboard or of the body top
+  const spec = opt(s, { board: 'board', top: s.topType === 'none' ? 'body' : 'top' }[s.overlay] || 'overlay'), cut = { region: [-hw, Math.floor(L.nut.Y) - 14, 2 * hw, Math.ceil(head.length) + 28], ppm: 9 };
+  const worn = (m, amber) => wornPart(s.relic, m, s.relic !== 'none' && woodMaterial(spec, { ...cut, finish: 'raw' }), cut, { hem: head.slab || hem, amber });
+  const faceMat = s.headFin === 'black' ? worn(plastic('#0c0c0e', { gloss: .6, coat: 1 })) : s.headFin !== 'natural' ? worn(paintMaterial(s, { gloss: /gloss/.test(s.coat), wood: spec, ...cut })) : s.overlay === 'board' ? boardMat : worn(woodMaterial(spec, { ...cut, finish: 'gloss' }), true);
   const topZ = boardSurface(s, L), body = shaftAndHead(s, L, surf), board = boardParts(s, L, topZ), bind = opt(s, 'boardBind');
   add(body.wood, neckMat); if (body.face) add(body.face, faceMat);
   if (body.bore) { const nut = screw(metal('steel', 'polished'), 3.9, 'hex', 'cap'); nut.position.set(0, tipY(L, 0) - 8, rodZ(L)); nut.rotation.x = -Math.PI / 2; add(nut); add(body.bore, cavity()); }
   add(mergeGeometries(board.board), boardMat); if (board.head) add(board.head, faceMat);
   if (board.binding.length) add(mergeGeometries(board.binding), s.boardBind === 'flamed-maple' ? woodMaterial('flamed-maple', { region, finish: 'gloss' }) : plastic(bind.c[0], { gloss: .6 }));
   add(mergeGeometries(board.dark), plastic('#1d140d', { gloss: .2 }));
-  add(mergeGeometries(range(L.frets - 1, 1, L.frets).map(f => fret(L, f))), wire(s));
+  add(mergeGeometries(range(L.frets - 1, 1, L.frets).map(f => fret(L, f))), metal('steel', 'polished'));
   nutParts(s, L, add); inlays(s, L, topZ, add); sideDots(s, L, add);
   return g;
 }

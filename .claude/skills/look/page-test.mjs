@@ -17,7 +17,7 @@ const TESTS = {
     check(await dark() === 'dark', 'dark on a computer in light mode'); await p.click('#theme'); check(await dark() === 'light', 'the button switches to light');
     await set({ strings: '8' }, 'strings'); const eight = await hash(); check(/strings=8/.test(eight), 'a change is in the address'); await p.click('#undo'); await p.waitForTimeout(600); check(await hash() === '', 'undo'); await p.click('#redo'); await p.waitForTimeout(600); check(await hash() === eight, 'redo'); await p.click('#reset'); await p.waitForTimeout(600); check(await hash() === '', 'reset');
     const q = await open({}, '#top=quilted-maple'); check(await q.evaluate(() => T.S.body === 'swamp-ash' && T.S.top === 'quilted-maple' && location.hash === '#top=quilted-maple'), 'a link saved before the starting build changed still shows the same guitar');
-    const o = await open({}, '#jack=front-flush&strap=straplocks&top=koa'); check(await o.evaluate(() => T.S.top === 'koa' && !!T.g), 'a link with removed options opens'); return [p, q, o];
+    const o = await open({}, '#jack=front-flush&wire=gold&top=koa&board=rosewood'); check(await o.evaluate(() => T.S.top === 'poplar-burl' && T.S.board === 'rosewood' && !!T.g), 'a link with removed options opens'); return [p, q, o];
   },
   // turning, moving along the guitar when zoomed in, wheel zoom towards the pointer
   async drag(check) {

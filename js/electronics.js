@@ -1,7 +1,7 @@
 // Pickups, controls, output jacks, pickguard and the rear control cover.
 import * as THREE from 'three';
 import { WOODS, opt } from './data.js';
-import { bake, lru, toCanvas } from './bake.js';
+import { bake, keep, toCanvas } from './bake.js';
 import { fillet } from './head.js';
 import { woodMaterial } from './woods.js';
 import { bodyMaterials, FINISH_KEYS } from './finish.js';      // the rear cover can match the body
@@ -103,7 +103,6 @@ const FILM = `${HEAT}
     }
     outColor = mix(col, cut, k); outNormal = normalize(n) * .5 + .5; outOrm = vec3(1., mix(r, bare > 0. ? .3 : .6, k), mix(m, bare, k));
   }`;
-const films = lru(8);                                          // the oldest may still be in the picture, so nothing is disposed here
 function filmUniforms(o, old, size) {
   const { id, tex } = o, plate = /gold/.test(id) ? 'gold' : /chrome/.test(id) ? 'chrome' : 'nickel', tone = c => new THREE.Color(...[].concat(c)), print = /print|grain|stripes/.test(tex), black = id === 'black-battleworn', bare = +(tex === 'burnt' || black);
   return { mode: { burnt: 2, tyger: 3, camo: 4, carbon: 5, print: 6, grain: 7, stripes: 8 }[tex] || (id === 'raw-nickel' && !old ? 1 : old ? 9 : 0), a: tone(print ? o.c[0] : id === 'tyger' ? [.63, .61, .45] : id === 'raw-nickel' ? [.5, .48, .4] : black ? [.017, .017, .018] : F0[plate]), b: tone(o.c?.[1] || '#000'), c: tone(o.c?.[2] || '#000'), cut: tone(bare ? [.6, .57, .46] : tex === 'grain' ? [.008, .007, .006] : [.012, .011, .01]),
@@ -111,10 +110,10 @@ function filmUniforms(o, old, size) {
 }
 function film(o, old, p) {
   const size = [p.len / 2, p.wid / 2], gloss = /print|grain|stripes/.test(o.tex) ? { clearcoat: .7, clearcoatRoughness: .12 } : {};
-  return films([o.id, old, ...size].join(), () => {
+  return keep('film' + [o.id, old, ...size], () => {
     const [x, y, w, h] = [-68, -36, 136, 72], b = bake({ region: [x, y, w, h], ppm: 13, key: 'pickup finish', frag: NOISE + FILM, uniforms: filmUniforms(o, old, size) }); for (const t of [b.color, b.normal, b.orm]) { t.repeat.set(1 / w, 1 / h); t.offset.set(-x / w, -y / h); }
-    return { m: new THREE.MeshPhysicalMaterial({ name: o.id, map: b.color, normalMap: b.normal, roughnessMap: b.orm, metalnessMap: b.orm, roughness: 1, metalness: 1, ...gloss }) };
-  }).m;
+    return new THREE.MeshPhysicalMaterial({ name: o.id, map: b.color, normalMap: b.normal, roughnessMap: b.orm, metalnessMap: b.orm, roughness: 1, metalness: 1, ...gloss });
+  });
 }
 // Swatch of a patterned finish: a piece as wide as given here; cuts and stripes show with the edge they start from
 export function filmSwatch(o) { const w = { burnt: 42, camo: 26, carbon: 17, print: 34, grain: 15, stripes: 34 }[o.tex] || 24; return toCanvas(bake({ region: [-w / 2, -w / 2, w, w], ppm: 96 / w, maps: ['color'], key: 'pickup finish', frag: NOISE + FILM, uniforms: filmUniforms(o, false, [w / 2, w / 2]) })); }

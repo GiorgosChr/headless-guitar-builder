@@ -24,7 +24,7 @@ Search, thumbnails, the build sheet and the links follow by themselves.
 
 ## A wood
 
-`W('Name', light, dark, { … })` in data.js, then its name in `BODY_WOODS`, `TOP_WOODS`, `BOARD_WOODS`, `OVERLAY_WOODS` or `NECKS`. Everything is optional:
+`W('Name', light, dark, { … })` in data.js, then its name in `BODY_WOODS`, `TOP_WOODS` (also the head faces), `BOARD_WOODS` or `NECKS`. The owner chose these lists: ask before adding one. Everything is optional:
 
 | Setting | Meaning |
 | --- | --- |
@@ -35,7 +35,7 @@ Search, thumbnails, the build sheet and the links follow by themselves.
 | `pore: [density, length, width, early, strength]`, `p` | Pores in mm, `early` 1 = only at the start of a ring, and their colour |
 | `streak: [strength, mm]`, `c`, `p` | Coloured streaks and their colours |
 | `flame: [strength, scale]` | Flame figure |
-| `fig: [name, strength, scale]` | `quilt`, `birdseye`, `burl`, `buckeye`, `spalt`, `snake` or `lace` |
+| `fig: [name, strength, scale]` | `quilt`, `birdseye`, `burl` or `spalt` |
 | `web`, `ribbon`, `fleck`, `tone`, `fibre`, `rough` | Dark web lines, interlocked grain, ray flecks, cloudiness, fine fibres, roughness |
 
 A photographed wood also needs an entry in `js/wood-photos.js`. How the three existing ones were made: straighten the photo so 8 pixels are 1 mm, take the colour from white paper lying beside the wood, even out the light, fill tape, labels and holes from the wood around them, crop everything else, and save without metadata. List it in `CREDITS.md`.
@@ -43,6 +43,15 @@ A photographed wood also needs an entry in `js/wood-photos.js`. How the three ex
 ## A finish
 
 Colours go in `TRANS`, `BURSTS`, `SOLIDS`, `METALS`, `SPARKLES` or `SPECIALS`. The special ones have a `mode`, drawn by the shader `FINISH` in finish.js. A new mode goes at the end of `MODES`, because the first six let the wood show through and are recognised by their position, and into `TEXTURED` if it has its own bumps or metal. Pickup looks are `COVERS`, `BOBBINS` and `SINGLES`; `tex` names a pattern in electronics.js, `age` means it is also sold aged.
+
+## Cracks and wear
+
+- Two kinds of cracks: the cracked finish is paint that splits into islands (`crackle` in finish.js), and the fine lines of a relic are old gloss lacquer (`relic` in relic.js).
+- Wear is measured in mm: above 0 the finish is gone. A body wears at `spotsOf`, along its rim, and in chips. `BY(a, b, c)` holds the values for light, medium and heavy.
+- Patterns take the position in 3D, so they run over the edges without a seam. The rounded edges are unrolled in the texture: `unroll` in finish.js and body.js must agree.
+- Necks, heads and fretboards go through `wornPart`, which wears any finished material. Without a relic it returns the material untouched.
+- Metal and plastic: guitar.js calls `setAge` before it builds the hardware and electronics, `metal` and `plastic` then mark their materials with `WORN` and `WEARS`, and scene.js adds `PARTS_GLSL` to three's shader for those.
+- It is drawn again on every change, so keep it fast: about 50 ms on an M-series Mac. `M`, `mbm` and `lump` are the fast versions of `N`, `fbm` and `cell`.
 
 ## A part
 

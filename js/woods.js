@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { WOODS, TINTS } from './data.js';
 import { PHOTOS } from './wood-photos.js';
-import { bake, lru, toCanvas, getBakeRenderer } from './bake.js';
+import { bake, keep, toCanvas, getBakeRenderer } from './bake.js';
 
-const FIGS = ['none', 'quilt', 'birdseye', 'burl', 'buckeye', 'spalt', 'snake', 'lace'];
+const FIGS = ['none', 'quilt', 'birdseye', 'burl', 'spalt'];
 const CUTS = { flat: [48, 130, .055, 2], side: [160, 130, .055, 2], rift: [-70, 95, .05, 2], quarter: [-420, 40, .02, 2] };   // pith x, pith depth, taper, wobble (mm)
 const ROWS = 12, blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
 const photos = {};
@@ -130,29 +130,20 @@ void wood(int slot, vec3 p, float amount, out vec3 albedo, out vec3 normal, out 
   } else if (fig == 2) {                                         // birdseye: small buds, pointed below, with a brown lower lip
     float d = eye.w / (1. + .45 * exp(-7. * eye.x * eye.x) * step(eye.y, 0.)), on = fa * (.5 + .7 * fract(eye.z * 13.)), lip = exp(-(d - .8) * (d - .8) * 14.) * (.55 - .45 * eye.y / max(eye.w, .2)), pip = exp(-d * d * 10.);
     col = mix(wShade(col, on * exp(-(d - 1.7) * (d - 1.7) * 3.) * .08), B.rgb * .62, clamp(on * (lip * .55 + pip * .7), 0., 1.)); tilt += fa * eye.xy * exp(-d * d * 1.4) * .07;
-  } else if (fig == 3 || fig == 4) {                             // burl: clusters of buds in swirling grain; buckeye adds blue-grey stain with dark edges
+  } else if (fig == 3) {                                         // burl: clusters of buds in swirling grain
     vec2 q = vec2(f, y) / fs, w = vec2(wF(q / 31., s + 30), wF(q / 31. + 7.7, s + 33)) * 19., g = q + w + vec2(wG(q / 7.5, s + 36), wG(q / 7.5 + 3.3, s + 37)) * 3.2; float clump = smoothstep(-.12, .3, wF(q / 31. + 1.7, s + 38)); q += w * .25;
     vec4 e = wEye(q, 7.6, .05 + .85 * clump, vec2(.5, 3.4), s + 41), e2 = wEye(q + 2.6, 3.1, .02 + .7 * clump, vec2(.3, 1.1), s + 43); if (e2.w < e.w) e = e2;
     float d = e.w * (1. + .3 * wG(e.xy * 1.4 + e.z * 40., s + 45)), on = .4 + .6 * fract(e.z * 13.), cloud = wF(g / 27. + 5., s + 50) * 1.2 + .5 * wF(g / 7., s + 53), L = wF(g / 13., s + 46) * 7. + exp(-d * d * .6) * 1.5, sw = .5 + .5 * sin(6.2832 * L), hair = wN(vec2(L * 8., (g.x + g.y) / 9.), s + 49).x;
     col = mix(A.rgb, B.rgb, clamp(fa * (.04 + .75 * smoothstep(-.3, .6, cloud) + .3 * sw * sw * (.4 + .6 * clump)), 0., .95)); col = wShade(col, hair * .13);
-    if (fig == 4) { float z = wF(g / 34. + 3., s + 55) + wG(g / 9., s + 58) * .16 + .04; col = mix(col, C.rgb * (.75 + .45 * sw + hair * .12 - cloud * .3), smoothstep(-.06, .22, z) * .85); col = mix(col, D.rgb, exp(-z * z * 500.) * .3 * clump); }
     col = wShade(col, .14 * exp(-(d - 1.6) * (d - 1.6) * 4.)); col = mix(col, B.rgb * .8, .6 * on * exp(-(d - .9) * (d - .9) * 9.)); col = mix(col, D.rgb, (1. - smoothstep(.15, .5, d)) * .9 * on);
     float bark = smoothstep(.5, .6, wF(q / 17. + 20., s + 59) + hair * .04); col = mix(col, D.rgb * (.8 + .4 * sw), bark * .9); rough += bark * .15; tilt += (vec2(wG(g / 6.5, s + 61), wG(g / 6.5 + 5., s + 62)) * .3 + e.xy * exp(-d * d) * .35) * fa;
-  } else if (fig == 5) {                                         // spalting: bleached pockets and brown stain fenced by thin black zone lines
+  } else if (fig == 4) {                                         // spalting: bleached pockets and brown stain fenced by thin black zone lines
     vec2 q = vec2(f, y * .34 + fib * .35) / fs; q += vec2(wF(q / 14., s + 30), wF(q / 14. + 4.4, s + 33)) * vec2(7., 5.);
     float n = wG(q / 3.4, s + 44) * .035, u = wF(q / 27. + 8., s + 36) - .06 + n, v = wF(q / 36. + 31., s + 39) + .04 - n, lw = .2 + .22 * wG(q / 5., s + 42);
     #define wLine(u) (1. - smoothstep(lw, lw + px, abs(u) / max(length(vec2(dFdx(u), dFdy(u))), 1e-5) * px))
     float line = max(wLine(u), wLine(v) * smoothstep(-.35, .1, wG(q / 16., s + 43)));
     #undef wLine
     col = mix(col, C.rgb, fa * (u < 0. ? .12 + .6 * exp(u * 6.) + .25 * w1.x : .03)); col = wShade(col, fa * (.08 - .16 * smoothstep(-.02, .02, v))); col = mix(col, D.rgb, fa * line * .93);
-  } else if (fig == 6) {                                         // snakewood: rows of dark scales that break up from column to column
-    vec2 q = vec2(f + wG(vec2(f, y) / 30., s + 30) * 4., y) / fs; vec3 a = wWave(q, 3.4, vec2(3.6, 8.), s + 31); float v = a.x * a.z + wG(q / vec2(1.7, 1.3), s + 34) * .9 + wG(q / vec2(11., 45.), s + 35) * 1.5 - .1;
-    col = mix(col, D.rgb, fa * .9 * smoothstep(.05, .4, v));
-  } else if (fig == 7) {                                         // lacewood: ray flecks packed like scales, parted by a darker net, each reflecting its own way
-    vec2 q = vec2(f + wL(f / 38., s + 30).x * 11. + wG(vec2(f / 34., y / 80.), s + 30) * 5. + h0.y * .15, y + h0.x * .5 + h2.x * .8) / fs / vec2(3.8, 6.), i = floor(q); vec3 a = vec3(9.);
-    for (int k = 0; k < 9; k++) { vec2 c = i + vec2(k % 3 - 1, k / 3 - 1); vec3 h = wR(ivec2(c), s + 31); vec2 d = q - c - .1 - .8 * h.xy; float l = length(d); if (l < a.x) a = vec3(l, a.x, h.z); else a.y = min(a.y, l); }
-    float m = smoothstep(J.w, J.w + .3, min(a.y - a.x, .92 - 1.3 * a.x) + fib * .12) * (.65 + .35 * fract(a.z * 11.));
-    col = mix(B.rgb, wShade(A.rgb, (a.z - .5) * .3), m * fa) * (1. + fib * P.w * 1.5); tilt += vec2(a.z - .5, fract(a.z * 7.) - .5) * m * .24;
   }
   // open pores
   if (D.w > 0.) { float d = D.w * mix(1., .1 + 1.5 * smoothstep(0., e, ph) * (1. - smoothstep(.2, .5, ph)), P.z); vec2 a = wPores(vec2(f, y), P.y, P.x, d, px, s + 20), b = wPores(vec2(f + 3.7, y * 1.13), P.y * .6, P.x * .6, d, px, s + 24); if (b.x * .8 > a.x) a = b * .8; col = mix(col, D.rgb, a.x * N.z); tilt.x += a.y * .3; rough += a.x * .15; }
@@ -164,9 +155,9 @@ function params(id) {
   return vec[id] ||= (() => {
     const w = WOODS[id], v = new Float32Array(ROWS * 4), set = (r, ...a) => v.set(a.flat(), r * 4), col = h => lin(h).toArray(), seed = [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
     const { ring = [3, .5, 2, .5], line = [0, .2], cut = 'flat', jitter = .12, pore = [0, 5, .2, 0, .7], streak = [0, 9], fig = ['none', 0, 1], flame = [0, 1], web = [0, 3], ribbon = 0, fleck = 0, tone = .1, fibre = .07, rough = .5 } = w;
-    // line: [strength, mm]; web: [strength, spacing mm]; fig: [name, strength, scale, gap between lace flecks]; streak: [strength, mm]; pore: [density, length, width, only in the early wood, strength]
+    // line: [strength, mm]; web: [strength, spacing mm]; fig: [name, strength, scale]; streak: [strength, mm]; pore: [density, length, width, only in the early wood, strength]
     set(0, col(w.a), seed); set(1, col(w.b), ring[0]); set(2, col(w.c || w.b), ring[1]); set(3, col(w.p || w.b), pore[0]); set(4, Array.isArray(cut) ? cut : CUTS[cut]); set(5, ring[2], ring[3], jitter, streak[0]); set(6, pore[1], pore[2], pore[3], fibre);
-    set(7, FIGS.indexOf(fig[0]), fig[1], fig[2] ?? 1, ribbon); set(8, fleck, tone, streak[1], rough); if (photos[id]) { const p = PHOTOS[id]; set(9, p.mm, p.anchor || [0, 0]); } set(10, line, pore[4] ?? .7, web[0]); set(11, flame, (seed % 9 - 4) * .012, fig[3] ?? web[1]);
+    set(7, FIGS.indexOf(fig[0]), fig[1], fig[2] ?? 1, ribbon); set(8, fleck, tone, streak[1], rough); if (photos[id]) { const p = PHOTOS[id]; set(9, p.mm, p.anchor || [0, 0]); } set(10, line, pore[4] ?? .7, web[0]); set(11, flame, (seed % 9 - 4) * .012, web[1]);
     return v;
   })();
 }
@@ -200,16 +191,14 @@ const COATS = { raw: [0, {}], oil: [.7, { clearcoat: .15, clearcoatRoughness: .5
 // Material for wooden parts. spec: a WOODS id, or a NECKS option ({ wood, stripes }).
 // o: { region: [x0, Y0, w, h] in mm, finish: 'raw' | 'oil' | 'satin' | 'gloss', treat?: fretboard treatment id, tint?: '#hex' stain, half?: half width the stripes refer to, ppm?, shift?: mm across the board: 62 cathedral grain, 200 straight grain }
 // The geometry's uv must be the planar position in mm (u = x, v = Y). Cached: never dispose it.
-const cache = lru(24);
 export function woodMaterial(spec, { region = [-60, -330, 120, 1300], finish = 'satin', treat = 'none', tint, half = 34, ppm = 6, shift = 62 } = {}) {
   const { wood: id, stripes = [] } = typeof spec === 'string' ? { wood: spec } : spec;
-  // evicted entries may still be on screen, so they are left to the garbage collector instead of being disposed
-  return cache(JSON.stringify([id, stripes, region, finish, treat, tint, half, ppm, shift]), () => {
+  return keep('wood' + JSON.stringify([id, stripes, region, finish, treat, tint, half, ppm, shift]), () => {
     const dyed = MODES[treat] ? null : tint || TINTS.find(t => t.id === treat)?.c[0], [coat, look] = COATS[finish];
     const b = bake({ region, ppm, key: 'wood part', frag: PART_GLSL, uniforms: { ...woodUniforms([id, ...stripes.map(s => s[0])]), halfW: half, shift: photos[id] ? 0 : shift, lit: 0, coat, mode: MODES[treat] || 0, dye: dyed ? new THREE.Vector4(...lin(dyed).toArray(), .93) : new THREE.Vector4(0, 0, 0, 0), lam: [0, 1, 2].map(i => stripes[i] ? new THREE.Vector4(stripes[i][1], stripes[i][2], 1, 0) : new THREE.Vector4()) } });
     for (const t of [b.color, b.normal, b.orm]) { t.repeat.set(1 / region[2], 1 / region[3]); t.offset.set(-region[0] / region[2], -region[1] / region[3]); }
-    return { m: new THREE.MeshPhysicalMaterial({ name: 'wood ' + id, map: b.color, normalMap: b.normal, roughnessMap: b.orm, ...look }) };
-  }).m;
+    return new THREE.MeshPhysicalMaterial({ name: 'wood ' + id, map: b.color, normalMap: b.normal, roughnessMap: b.orm, ...look });
+  });
 }
 
 // Canvas thumbnail for an option ({ wood | id, stripes? })
