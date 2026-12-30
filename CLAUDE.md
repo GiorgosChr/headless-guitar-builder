@@ -28,7 +28,7 @@ Settled while the first version was built. Keep to it unless the owner says othe
 - Extra custom-shop features: suggest them first, then add only what the owner picks.
 
 **The guitar**
-- The body blank is 1 or 2 pieces.
+- The body blank is 1, 2 or 3 pieces.
 - Woods are only these. Body: alder, basswood, swamp ash, ash, mahogany, poplar. Tops: flamed, quilted, spalted, flamed spalted and plain maple, poplar burl. Necks: maple with the pinstriped walnut stripe, maple, walnut, mahogany, roasted maple, and the 5 and 7-piece mixes of maple, walnut and mahogany. Fretboards: ebony (also with less colour variation), royal and pale moon ebony, rosewood, and maple, birdseye and flamed maple, each also roasted.
 - Five neck profiles: rounded C, rounded D, EndurNeck style, asymmetric C and asymmetric V. The last three follow the same slope, from the bass side at the nut to the treble side at the body, but they are different shapes: a thumb flat with two edges, a round belly and a ridge.
 - 22 or 24 frets, always steel: no choice of colour. Scale 25.5", 26.5" or 27"; multiscale only in pairs of these.
@@ -43,7 +43,9 @@ Settled while the first version was built. Keep to it unless the owner says othe
 
 **Hardware, pickups and finish**
 - Only Hipshot hardware for now, after Hipshot's own drawings: the Solo, fixed and tremolo bridges, and the Traditional and LowPro headpieces. The LowPro is screwed to the end of the neck, so it needs the flush head. The hardware colour applies to all metal parts.
-- Pickups are passive, active, Fishman style or single coils. Covers, coils, pole screws and rings: only what Bare Knuckle and Seymour Duncan sell.
+- Pickups are passive, active, Fishman style or single coils. Covers, coils, pole screws and rings: only what Bare Knuckle and Seymour Duncan sell, and double rails (two blades per coil, four in a humbucker), which the owner asked for.
+- Active and Fishman pickups come only in the sets and colours their makers sell for that number of strings (`SETS`, `sealed` and `fish` in data.js); any other layout turns into the nearest one sold. With 8 or 9 strings they are long soapbars.
+- Humbuckers in the size of a single coil can replace the single coils (`rods`), on 6 strings only.
 - A single knob sits midway between where volume and tone would be.
 - The black burst goes over the California burst, so both can be used together.
 - Relic in three levels, light, medium and heavy, wears the whole guitar: finish, neck, fretboard, metal and plastic. Gloss lacquer cracks with it. Medium and heavy also switch the pickups to aged. Strings and frets stay new. "Cracked lacquer only" is just those cracks on a guitar that is otherwise new; it needs a gloss top coat.

@@ -77,6 +77,13 @@ export const FLAKES = L('Aqua #14aebf; Black Rainbow #3a3a48; Cosmic #5a3cc0; Go
 export const INLAY_MATS = L('Mother of Pearl #e9ebe6; Abalone #4fa59b; White Acrylic #fafafa; Black Acrylic #101012; Green Acrylic #35c040; Red Acrylic #d81c24; Pink Acrylic #ff5aa5; Blue Acrylic #2468e8; Gold Metal Flake Acrylic #d3a237; Mirror Gold #edc65c; Luminlay Green #b8f5b0; Luminlay Blue #9fd8ff; Black / Pink / Green Staggered #101012 #ff5aa5 #35c040; Blue & White Staggered #2468e8 #fafafa; Clay #c9a577');
 // Pickup parts sold by Bare Knuckle and Seymour Duncan. tex: pattern in electronics.js, age: also sold aged
 const passive = s => s.pu === 'passive-humbuckers', open = s => passive(s) && s.puCover === 'uncovered-open-coils', hum = s => /h/.test(s.puLay), solo = s => /s/.test(s.puLay);
+// Active pickups (Seymour Duncan, EMG) and Fishman's: only the sets, sizes and colours these makers sell
+const sealed = s => /^(active|fishman)/.test(s.pu), fish = s => s.pu === 'fishman-style', core = s => fish(s) && s.fluence.startsWith('open'), upTo = n => s => +s.strings <= n;
+const SETS = { 'passive-humbuckers': /h/, 'single-coils': /^s+$/, 'active-humbuckers': /^(hh?|hss|sss)$/, 'fishman-style': /^(hh?|hss|hsh|hs|sss)$/ }, inSet = (id, s) => SETS[s.pu].test(id) && (!sealed(s) || upTo(6)(s) || /^hh?$/.test(id));
+const plain = s => !fish(s) || s.fluence === 'modern', metalOn = s => fish(s) ? upTo(7)(s) : upTo(6)(s) && /^hh?$/.test(s.puLay), bars = s => sealed(s) && hum(s) && !core(s) && !upTo(7)(s);      // bars: long pickups that are never put in a ring
+const SEALED = [['Black #17171a', plain, 1], ['White #efece4', s => plain(s) && (fish(s) || /[69]/.test(s.strings)), 1], ['Red #c4202b', s => fish(s) && plain(s) && upTo(8)(s), 1], ['Black Chrome #34343a', s => !fish(s) && metalOn(s)], ['Gold #dcb765; Nickel #cdc8bd', metalOn], ['Black Nickel #5d564e', s => fish(s) && metalOn(s)], ['Brushed Stainless #b7b5b1', s => fish(s) && upTo(8)(s)], ['Brushed Black Nickel #6a635b', s => fish(s) && plain(s) && metalOn(s)]].flatMap(([str, when, flat]) => L(str, { when, ...flat && { type: 'plain' } }));
+// Humbuckers in the size of a single coil (Seymour Duncan): for six strings, in black, white, cream or parchment
+const ofSingles = (o, s) => (sealed(s) ? /^(black|white)$/ : s.rods === 'magnet-rods' ? /./ : /^(black|white|cream|parchment)$/).test(o.id);
 const covered = s => passive(s) && !open(s), as = (...v) => ({ when: s => !covered(s) || v.includes(s.puCover) }), any = as('covered', 'radiator', 'tv'), full = as('covered');
 const BOBBINS = [
   ...L('Black #0e0d12; White #f9f5f2; Cream #e7dbb5; Parchment #ece8dc; Grey #b1b1b1; Red #ce212d; Pink #e0269b; Orange #f49231; Yellow #fadc42; Lime #bfd602; Green #029c3c; Blue #022978; Purple #641f77; Pastel Pink #dcb6ab; Pastel Green #c5d499; Pastel Blue #9edefd', { age: 1 }),
@@ -90,7 +97,7 @@ const COVERS = [
   ...L('Black Camo Print #474648 #f0e7d5 #474648; Blue Camo Print #066faf #6fa0af #565253; Green Camo Print #129a5c #6b8b7b #504f4f; Pink Camo Print #cb2f86 #c08ab0 #5e5b5f; Purple Camo Print #4540a0 #7883b2 #5a595d; Red Camo Print #cb2526 #ae706a #5e5757', { ...full, tex: 'print' }),
   ...L('Raw Nickel, Gold Mesh #aeaa97 #8f7638; Raw Nickel, Tortoise Shell #aeaa97 #5a1f10', { ...as('mesh'), type: 'multi' }),
 ];
-const SINGLES = [...L('White #f9f5f2; Parchment #ece8dc; Cream #e7dbb5; Mint Green #e2f1d0; Black #0e0d12', { age: 1 }), ...L('Grey #b1b1b1; Red #ce212d; Pink #e0269b; Orange #f49231; Yellow #fadc42; Lime #bfd602; Green #029c3c; Blue #022978; Purple #641f77; Pastel Pink #dcb6ab; Pastel Green #c5d499; Pastel Blue #9edefd')];
+const SINGLES = [...L('White #f9f5f2; Parchment #ece8dc; Cream #e7dbb5; Mint Green #e2f1d0; Black #0e0d12', { age: 1 }), ...L('Grey #b1b1b1; Red #ce212d; Pink #e0269b; Orange #f49231; Yellow #fadc42; Lime #bfd602; Green #029c3c; Blue #022978; Purple #641f77; Pastel Pink #dcb6ab; Pastel Green #c5d499; Pastel Blue #9edefd')].map(o => ({ ...o, when: s => ofSingles(o, s) }));
 export const HW = L('Black #1d1d20; Chrome #c9ccd1; Gold #d1a344; Nickel #b8b0a0; White #eceae4');
 export const TINTS = L('None; Black #15151a; Baked #6b3a18; Aqua #14a0ac; Blue #1c4fc0; Green #1c8a40; Pink #e84a94; Purple #6a2bab; Red #b01820');
 
@@ -116,7 +123,7 @@ export const SECTIONS = [
   ['Body', [
     G('joint', 'Construction', 'chips', 'Bolt-on; Set neck; Neck-through'),
     G('body', 'Body wood', 'wood', BODY_WOODS, { def: 'swamp-ash' }),
-    G('pieces', 'Body blank', 'chips', [{ id: '1-piece', name: '1-piece' }, { id: 'standard-2-piece', name: '2-piece' }], { def: 'standard-2-piece' }),
+    G('pieces', 'Body blank', 'chips', [{ id: '1-piece', name: '1-piece' }, { id: 'standard-2-piece', name: '2-piece' }, { id: '3-piece', name: '3-piece' }], { def: 'standard-2-piece' }),
     G('topType', 'Top', 'chips', [{ id: 'veneer', name: 'Veneer (0.6 mm)' }, { id: 'half', name: 'Laminate cap (1/4")' }, { id: 'none', name: 'No top (body wood)' }], { hint: 'The thickness shows on the sides, unless they are painted.' }),
     G('top', 'Veneer / top wood', 'wood', TOP_WOODS, { def: 'poplar-burl', when: hasTop }),
     G('grade', 'Figure grade', 'chips', 'Standard; 5A; 7A', { when: hasTop, def: '5a' }),
@@ -173,19 +180,21 @@ export const SECTIONS = [
     G('nut', 'Nut', 'chips', 'Black TUSQ #17171a; Ivory TUSQ #efe6cd; Brass #c9a14a; Bone #e9ddc0; Zero fret #c9ccd1'),
   ]],
   ['Pickups & electronics', [
-    G('pu', 'Pickups', 'chips', 'Passive humbuckers; Active humbuckers; Fishman style; Single coils', { def: 'fishman-style' }),
-    G('puLay', 'Pickup layout', 'chips', [['hh', 'Two humbuckers'], ['h', 'Bridge humbucker only'], ['hsh', 'Humbucker, single, humbucker'], ['hs', 'Single neck, humbucker bridge'], ['hss', 'Two singles, humbucker bridge'], ['sss', 'Three single coils'], ['ss', 'Two single coils']].map(([id, name]) => ({ id, name, when: s => (s.pu === 'single-coils') === /^s+$/.test(id) }))),
+    G('pu', 'Pickups', 'chips', [['passive-humbuckers', 'Passive humbuckers'], ['active-humbuckers', 'Active'], ['fishman-style', 'Fishman style'], ['single-coils', 'Single coils']].map(([id, name]) => ({ id, name })), { def: 'fishman-style' }),
+    G('puLay', 'Pickup layout', 'chips', [['hh', 'Two humbuckers'], ['h', 'Bridge humbucker only'], ['hsh', 'Humbucker, single, humbucker'], ['hs', 'Single neck, humbucker bridge'], ['hss', 'Two singles, humbucker bridge'], ['sss', 'Three single coils'], ['ss', 'Two single coils']].map(([id, name]) => ({ id, name, when: s => inSet(id, s) })), { near: (a, b) => a[0] + a.at(-1) === b[0] + b.at(-1), hint: 'Active and Fishman pickups: only the sets one can buy for this number of strings.' }),
+    G('fluence', 'Fishman humbucker', 'chips', [['modern', 'Modern', 9], ['classic', 'Classic', 6], ['open-core-classic', 'Open Core Classic', 8], ['open-core-modern', 'Open Core Modern', 8]].map(([id, name, n]) => ({ id, name, when: upTo(n) })), { when: s => fish(s) && hum(s) }),
     G('puCover', 'Humbucker style', 'chips', [{ id: 'uncovered-open-coils', name: 'Uncovered (open coils)' }, { id: 'covered', name: 'Covered' }, { id: 'radiator', name: 'Radiator' }, { id: 'tv', name: 'TV' }, { id: 'mesh', name: 'Slotted with mesh' }], { when: s => passive(s) && hum(s) }),
     G('puMetal', 'Cover finish', 'swatch', COVERS, { when: covered }),
     G('bobOut', 'Outer bobbins', 'swatch', BOBBINS, { when: s => open(s) || covered(s) && /radiator|tv/.test(s.puCover), hint: 'The ones nearest the neck and the bridge.' }),
     G('bobIn', 'Inner bobbins', 'swatch', BOBBINS, { when: s => open(s) || covered(s) && /radiator|tv/.test(s.puCover) }),
-    G('poles', 'Pole pieces', 'chips', [{ id: 'screws-and-slugs', name: 'Screws & slugs' }, { id: 'screws', name: 'Screws in both rows' }, { id: 'hex-bolts', name: 'Hex bolts' }, { id: 'rails', name: 'Rails', when: open }, { id: 'none', name: 'None (solid cover)', when: s => passive(s) && s.puCover === 'covered' }], { when: s => passive(s) && s.puCover !== 'mesh' }),
-    G('poleCol', 'Pole finish', 'chips', [...L('Nickel #c9c4b8; Black #1b1b1d'), ...L('Gold #d1a344; Burnt Chrome #4a3f86', { when: s => s.poles !== 'rails' })], { when: s => passive(s) && s.puCover !== 'mesh' && s.poles !== 'none' }),
-    G('puSolid', 'Humbucker cover', 'swatch', 'Black #17171a; Black Chrome #34343a; Gold #dcb765; Nickel #cdc8bd', { when: s => !passive(s) && hum(s) }),
-    G('puSingle', 'Single-coil covers', 'swatch', SINGLES, { when: solo, def: 'black' }),
-    G('rods', 'Single-coil poles', 'chips', 'Magnet rods; Rails', { when: solo }),
-    G('aged', 'Pickup ageing', 'chips', 'New; Aged', { when: s => ['puMetal', 'bobOut', 'bobIn', 'puSingle'].some(id => visible(GROUPS.find(g => g.id === id), s) && opt(s, id)?.age), hint: 'Worn plating and yellowed plastic.' }),
-    G('mount', 'Mounting', 'chips', 'Direct Mount; Black Rings #17171a; Cream Rings #e9d9ae'),
+    G('poles', 'Pole pieces', 'chips', [{ id: 'screws-and-slugs', name: 'Screws & slugs' }, { id: 'screws', name: 'Screws in both rows' }, { id: 'hex-bolts', name: 'Hex bolts' }, { id: 'rails', name: 'Rails', when: open }, { id: 'double-rails', name: 'Double rails (four in total)', when: open }, { id: 'none', name: 'None (solid cover)', when: s => passive(s) && s.puCover === 'covered' }], { when: s => passive(s) && s.puCover !== 'mesh' }),
+    G('puCore', 'Bobbins', 'swatch', [...L('Black #0e0d12; White #f4f1ea; Red #c4202b'), ...L('Zebra #e4d3ba #0e0d12; Reverse Zebra #0e0d12 #e4d3ba', { type: 'multi' })], { when: s => core(s) && hum(s), hint: 'Zebra: the bobbins nearest the neck and the bridge are cream. Reverse: the inner ones.' }),
+    G('poleCol', 'Pole finish', 'chips', [...L('Nickel #c9c4b8'), ...L('Black #1b1b1d', { when: s => !fish(s) }), ...L('Gold #d1a344', { when: s => !fish(s) && s.poles !== 'rails' }), ...L('Burnt Chrome #4a3f86', { when: s => !fish(s) && !/rails/.test(s.poles) }), ...L('Black Nickel #5d564e', { when: fish })], { when: s => hum(s) && (fish(s) ? s.fluence === 'open-core-modern' : passive(s) && s.puCover !== 'mesh' && s.poles !== 'none') }),
+    G('puSolid', 'Humbucker cover', 'swatch', SEALED, { near: (a, b) => /^black-/.test(a) && /^black-/.test(b), when: s => sealed(s) && hum(s) && !core(s) }),
+    G('rods', 'Pickups of single-coil size', 'chips', [['magnet-rods', 'Single coil', 9], ['rails', 'Humbucker, rails', 6], ['screws', 'Humbucker, 12 screws', 6], ['split', 'Humbucker, 3 + 3 screws', 6], ['hex', 'Humbucker, screws & hex bolts', 6]].map(([id, name, n]) => ({ id, name, when: upTo(n) })), { when: s => solo(s) && !sealed(s) && upTo(6)(s) }),
+    G('puSingle', 'Single-coil covers', 'swatch', SINGLES, { when: s => solo(s) && !(sealed(s) && hum(s) && !fish(s)), def: 'black' }),
+    G('aged', 'Pickup ageing', 'chips', 'New; Aged', { when: s => !sealed(s) && ['puMetal', 'bobOut', 'bobIn', 'puSingle'].some(id => visible(GROUPS.find(g => g.id === id), s) && opt(s, id)?.age), hint: 'Worn plating and yellowed plastic.' }),
+    G('mount', 'Mounting', 'chips', [...L('Direct Mount'), ...L('Black Rings #17171a; Cream Rings #e9d9ae', { when: s => !bars(s) })], { when: s => !bars(s) }),
     G('controls', 'Number of knobs', 'chips', [['1', '1 knob', 1], ['2', '2 knobs', 2], ['2s', '2 knobs, one stacked', 2], ['3', '3 knobs', 3], ['4', '4 knobs', 4]].map(([id, name, k]) => ({ id, name, k })), { def: '2' }),
     G('knob', 'Knob style', 'chips', 'Metal; Metal, Abalone Top; Metal, White Pearl Top; Black, no line #17171a; Black Plastic #17171a; White Plastic #f0eee8; Cream Plastic #ead9ae; Tamarind Wood #8a5a34; Ebony #1d1817'),
     G('switch', 'Pickup selector', 'chips', '5-Way Blade; 3-Way Toggle; None'),
@@ -214,7 +223,7 @@ export function normalise(input) {
   for (const g of GROUPS) {
     if (g.ui === 'range') { const v = +s[g.id]; s[g.id] = v >= g.min && v <= g.max ? v : g.def; }
     else if (g.ui === 'color') { if (!/^#[0-9a-f]{6}$/i.test(s[g.id])) s[g.id] = g.def; }
-    else { const o = optsFor(g, s); if (!o.some(x => x.id === s[g.id])) s[g.id] = (o.find(x => x.id === g.def) || o[0] || g.opts[0]).id; }
+    else { const o = optsFor(g, s); if (!o.some(x => x.id === s[g.id])) s[g.id] = (g.near && o.find(x => g.near(x.id, String(s[g.id]))) || o.find(x => x.id === g.def) || o[0] || g.opts[0]).id; }
   }
   return s;
 }

@@ -61,7 +61,7 @@ vec3 onSide(vec2 p, out float under){ vec4 r = rim(p.x / len, 0); under = ${BODY
 
 // ---- pass 1: colour (alpha = roughness) and normal of the bare wood ----
 const BARE = WOOD_GLSL + COMMON + `
-uniform vec4 stripe[2]; uniform int lay, onePiece, capped, ash; uniform float amt, neckHalf, capT;
+uniform vec4 stripe[2]; uniform int lay, pieces, capped, ash; uniform float amt, neckHalf, capT;
 void bake(vec2 p){
   vec2 q = p, aside = asideOf(face == 2 ? p.x / len : along(p)); float d = edgeAt(p).r, t = 1., z = 0., cut = 0., glue = 9., lean = 1., k = 1., r; int slot = 0; vec3 P, c, n;
   if (face == 2) { vec3 o = onSide(p, cut); q = o.xy; z = o.z; }
@@ -73,7 +73,7 @@ void bake(vec2 p){
     float f = abs(q.x) / neckHalf; slot = 1; P = vec3(q, 0.); glue = (1. - f) * neckHalf;
     for (int i = 0; i < 2; i++) if (stripe[i].y > 0.) { if (f >= stripe[i].x && f < stripe[i].y) slot = i + 2; glue = min(glue, min(stripe[i].x > 0. ? abs(f - stripe[i].x) : 9., abs(f - stripe[i].y)) * neckHalf); }
   } else {
-    float x = q.x; if (onePiece == 1) x += 40.; else { glue = abs(x); if (x > 0.) q.y += 260.; x += x < 0. ? 173. : 24.; }
+    float x = q.x; if (pieces == 1) x += 40.; else if (pieces == 2) { glue = abs(x); if (x > 0.) q.y += 260.; x += x < 0. ? 173. : 24.; } else { glue = abs(abs(x) - 50.); if (x > 50.) q.y += 260.; x += x < -50. ? 211. : x > 50. ? 331. : 0.; }
     if (neckHalf > 0.) glue = abs(abs(q.x) - neckHalf); P = vec3(x, q.y, z);
   }
   if (capped == 1 && face != 1) glue = min(glue, abs(cut - capT));                    // glue line under the top
@@ -201,7 +201,7 @@ const regionOf = (face, g) => face === 2 ? [0, 0, g.len, BODY_T] : [FRAME.x0, FR
 const bareWoods = lru(5), painted = {}, mats = Object.fromEntries(FACES.map(n => [n, new THREE.MeshPhysicalMaterial({ name: 'finish ' + n })]));
 function bareWood(s, L, g, face, F, bindH) {
   const onyx = F.mode === 'onyx', body = onyx ? 'swamp-ash' : s.body, top = onyx ? 'swamp-ash' : s.top, neck = face === 1 && s.joint === 'neck-through' ? opt(s, 'neck') : null, stripes = neck?.stripes || [], capped = +(s.topType !== 'none' && face !== 1);
-  const u = { face, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), onePiece: +(s.pieces === '1-piece'), edges: s.edges,
+  const u = { face, capped, lay: ['bookmatched', 'single-piece', 'chevron'].indexOf(s.match), pieces: +s.pieces.match(/\d/)[0], edges: s.edges,
     capT: Math.max(s.topType === 'half' ? 6.35 : .6, /natural-top/.test(s.binding) ? Math.max(bindH, surface.TOP_DROP[s.edges]) + .1 : 0),      // a natural binding needs a top that deep
     amt: { standard: .75, '5a': 1.05, '7a': 1.35 }[s.grade], neckHalf: neck ? L.halfAt(0) : 0, ash: onyx || !/ash$/.test(body) ? 0 : ['none', 'antique-ash', 'blacked-out-ash', 'summer-ash'].indexOf(s.ash) };
   const ids = neck ? [body, neck.wood, ...stripes.map(t => t[0])] : [body, top];

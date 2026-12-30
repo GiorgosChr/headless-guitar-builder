@@ -43,6 +43,11 @@ const F = layout(D.normalise({ scaleType: 'fixed', fixed: '25.5' })); near(F.fre
 // ---- a single knob sits midway between volume and tone ----
 for (const shape of ['boden', 'salen']) { const at = controls => layout(D.normalise({ shape, controls })).knobs, [v, t] = at('2'), [k, more] = at('1'); assert(!more); near(k.x, (v.x + t.x) / 2); near(k.Y, (v.Y + t.Y) / 2); }
 
+// ---- active and Fishman pickups come only in the sets, kinds and colours their makers sell for that number of strings; another layout turns into the nearest one ----
+const sold = [['active-humbuckers', '6', 'hh h hsh>hh hs>hss hss sss ss>sss'], ['fishman-style', '6', 'hh h hsh hs hss sss ss>sss'], ...['7', '8', '9'].flatMap(n => ['active-humbuckers', 'fishman-style'].map(pu => [pu, n, 'hh h hsh>hh hs>hh hss>hh sss>hh ss>hh']))];
+for (const [pu, strings, sets] of sold) for (const [puLay, to = puLay] of sets.split(' ').map(x => x.split('>'))) assert.equal(D.normalise({ pu, strings, puLay }).puLay, to, `${strings} strings ${pu} ${puLay}`);
+for (const [id, s, want] of [['puSolid', { strings: '7', pu: 'active-humbuckers' }, 'black'], ['puSolid', { strings: '6', pu: 'active-humbuckers', puLay: 'hss' }, 'black white'], ['puSolid', { strings: '8' }, 'black white red brushed-stainless'], ['puSolid', { strings: '9' }, 'black white'], ['fluence', { strings: '7' }, 'modern open-core-classic open-core-modern'], ['rods', { strings: '7', pu: 'single-coils' }, 'magnet-rods'], ['puSingle', { strings: '6', pu: 'single-coils', rods: 'rails' }, 'white parchment cream black'], ['mount', { strings: '8' }, 'direct-mount']]) assert.equal(D.optsFor(D.GROUPS.find(g => g.id === id), D.normalise(s)).map(o => o.id).join(' '), want, id + ' ' + JSON.stringify(s));
+
 // ---- nothing overlaps: everything that sits in or on the body keeps its distance from the rest and from the edge ----
 const disc = (x, Y, r) => Array.from({ length: 24 }, (_, i) => [x + r * Math.cos(i * Math.PI / 12), Y + r * Math.sin(i * Math.PI / 12)]);
 const dense = o => o.flatMap((p, i) => { const q = o[(i + 1) % o.length], k = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.5) || 1; return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
@@ -84,8 +89,8 @@ for (const shape of ids('shape')) for (const strings of ids('strings')) for (con
 }
 for (const shape of ids('shape')) for (const strings of ids('strings')) scales.forEach((sc, i) => {
   const pick = (id, k) => { const o = ids(id); return o[(i * k + k) % o.length]; };
-  overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), puCover: pick('puCover', 1), truss: pick('truss', 1), frets: pick('frets', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
+  overlaps({ shape, strings, ...sc, bridge: pick('bridge', 1), puLay: pick('puLay', 1), pu: pick('pu', 1), puCover: pick('puCover', 1), fluence: pick('fluence', 1), rods: pick('rods', 1), mount: pick('mount', 1), truss: pick('truss', 1), frets: pick('frets', 1), controls: pick('controls', 1), mini: pick('mini', 1), jack: pick('jack', 1), switch: pick('switch', 1) });
 });
-for (const shape of ids('shape')) for (const strings of ids('strings')) for (const pu of ids('pu')) for (const puLay of ids('puLay')) for (const truss of ids('truss')) overlaps({ shape, strings, pu, puLay, truss, controls: '4', mini: 'two' });
+for (const shape of ids('shape')) for (const strings of ids('strings')) for (const pu of ids('pu')) for (const puLay of ids('puLay')) for (const truss of ids('truss')) overlaps({ shape, strings, pu, puLay, truss, fluence: ids('fluence')[builds % 4], mount: ids('mount')[builds % 3], controls: '4', mini: 'two' });
 if (problems.size) { for (const [k, { v, s }] of problems) console.log(v < 0 ? 'overlap' : v.toFixed(1) + ' mm', k, '#' + D.encode(s)); assert.fail(problems.size + ' overlaps'); }
 console.log(`ok, ${builds} builds checked for overlaps`);
